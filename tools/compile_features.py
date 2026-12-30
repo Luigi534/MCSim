@@ -47,6 +47,19 @@ BY_NAME = {n: ("ON_SET", "supports_" + n) for n in ("crimson_fungus", "warped_fu
 BY_NAME |= {"attached_" + n: ("ON_SET", "supports_" + n) for n in ("melon_stem", "pumpkin_stem")}
 FAMILIES = (("kelp", "kelp_plant"), ("twisting_vines", "twisting_vines_plant"), ("weeping_vines", "weeping_vines_plant"), ("cave_vines", "cave_vines_plant"))
 
+# What a block of a class becomes when a neighbour changes (shape_rules.hpp); a class with no rule stays as it is
+SHAPES: dict[str, str] = {
+    "TallSeagrassBlock": "DOUBLE_PLANT", "DoublePlantBlock": "DOUBLE_PLANT", "VegetationBlock": "ALIVE", "CarpetBlock": "ALIVE", "SnowLayerBlock": "ALIVE", "FrogspawnBlock": "ALIVE",
+    "SoulFireBlock": "ALIVE", "BaseCoralPlantTypeBlock": "FROM_BELOW", "BasePressurePlateBlock": "FROM_BELOW", "BaseTorchBlock": "FROM_BELOW", "CakeBlock": "FROM_BELOW",
+    "CandleCakeBlock": "FROM_BELOW", "FlowerPotBlock": "FROM_BELOW", "BannerBlock": "FROM_BELOW", "StandingSignBlock": "FROM_BELOW", "DiodeBlock": "FROM_BELOW",
+    "AbstractCrystalClusterBlock": "FROM_BACK", "BaseCoralWallFanBlock": "FROM_BACK", "WallTorchBlock": "FROM_BACK", "RedstoneWallTorchBlock": "FROM_BACK", "LadderBlock": "FROM_BACK",
+    "ShelfMushroomBlock": "FROM_BACK", "WallBannerBlock": "FROM_BACK", "WallSignBlock": "FROM_BACK", "TripWireHookBlock": "FROM_BACK", "CocoaBlock": "FROM_FRONT",
+    "HangingRootsBlock": "FROM_ABOVE", "SporeBlossomBlock": "FROM_ABOVE", "CeilingHangingSignBlock": "FROM_ABOVE", "BambooSaplingBlock": "BAMBOO_SAPLING", "BambooStalkBlock": "BAMBOO",
+    "BigDripleafBlock": "BIG_DRIPLEAF", "ChorusPlantBlock": "CHORUS_PLANT", "GrowingPlantBodyBlock": "GROWING_BODY", "GrowingPlantHeadBlock": "GROWING_HEAD", "HangingMossBlock": "HANGING_MOSS",
+    "HugeMushroomBlock": "HUGE_MUSHROOM", "LanternBlock": "LANTERN", "MossyCarpetBlock": "MOSS_CARPET", "MultifaceBlock": "MULTIFACE", "SnowyBlock": "SNOWY", "SpeleothemBlock": "SPELEOTHEM",
+    "VineBlock": "VINE", "FireBlock": "FIRE",
+}
+
 
 def bare(n: str) -> str:
     return n.removeprefix("minecraft:")
@@ -428,7 +441,83 @@ class FeatureCompiler:
                     f"{n['min_radius_for_wind']}, {flt(n['min_bluntness_for_wind'])}}});")
         if t in ("coral_tree", "coral_claw"):
             return f"return place_{t}(r, p, [&](Pos p) {{ return {call(n['feature'])}; }});"
+        if t == "tree":
+            dress = "".join(self.decorator(d) for d in n.get("decorators", []))
+            return f"static constexpr TreeShape c{{{self.tree_shape(n)}}}; return place_tree(l, r, p, c, [&](TreeDecorator& t) {{ {dress}}});"
+        if t == "fallen_tree":
+            stump, log = ("".join(self.decorator(d) for d in n.get(k, [])) for k in ("stump_decorators", "log_decorators"))
+            return f"return place_fallen_tree(l, r, p, {state(n['trunk_provider'])}, {number(n['log_length'])}, [&](TreeDecorator& t) {{ {stump}}}, [&](TreeDecorator& t) {{ {log}}});"
+        if t in ("huge_brown_mushroom", "huge_red_mushroom"):
+            return f"return place_huge_mushroom(l, r, p, {state(n['cap_provider'])}, {state(n['stem_provider'])}, {n.get('foliage_radius', 2)}, {test(n['can_place_on'])}, {yes('red' in t)});"
+        if t == "huge_fungus":
+            assert not n.get("planted", False)
+            depth = self.data("worldgen/noise_settings", "nether")["noise"]["height"]
+            return (f"return place_huge_fungus(l, r, p, {block(n['valid_base_block'])}, {self.states.of(n['stem_state'])}, {self.states.of(n['hat_state'])}, {self.states.of(n['decor_state'])}, "
+                    f"{test(n['replaceable_blocks'])}, {depth});")
+        if t == "crevasse":
+            return (f"return place_crevasse(l, r, p, Crevasse{{{n['max_width']}, {n['max_length']}, {n['min_footprint']}, {n['cursor_surface_search_range']}, {n['column_surface_search_range']}, "
+                    f"{flt(n['twistiness'])}, {flt(n['tapering'])}, {flt(n['turn_factor'])}, {number(n['carve_depth'])}, {number(n['fill_depth'])}, {state(n['surface_block'])}, {state(n['fill_block'])}, "
+                    f"{test(n['carvable_blocks'])}, {test(n['acceptable_barrier'])}}});")
         raise NotYet(t)
+
+    # ------------------------------------------------------------------------------------------------ trees
+
+    def tree_shape(self, n: dict[str, Any]) -> str:
+        """The initialiser of a TreeShape (trees.hpp)"""
+        number, state = self.number, self.provider
+        k, f, z = n["trunk_placer"], n["foliage_placer"], n["minimum_size"]
+        kind = bare(k["type"]).removesuffix("_trunk_placer")
+        asks = {"straight": ("trunk_width",), "bending": ("min_height_for_leaves", "bend_length"), "cherry": ("branch_count", "branch_horizontal_length", "branch_start_offset_from_top", "second", "branch_end_offset_from_top"),
+                "poplar": ("trunk_height_above_branches", "branch_amount"), "upwards_branching": ("extra_branch_steps", "extra_branch_length")}
+        values = {"trunk_width": 1, "min_height_for_leaves": 1, **k}
+        if kind == "cherry":
+            top = k["branch_start_offset_from_top"]
+            values["second"] = {"type": "uniform", "min_inclusive": top["min_inclusive"], "max_inclusive": top["max_inclusive"] - 1}
+        numbers = ", ".join(str(number(values[a])) for a in asks.get(kind, ())) or "0"
+        through = self.set_id(self.block_list(k["can_grow_through"])) if "can_grow_through" in k else -1
+        trunk = f"{{TRUNK_{kind.upper()}, {k['base_height']}, {k['height_rand_a']}, {k['height_rand_b']}, {{{numbers}}}, {flt(k.get('place_branch_per_log_probability', 0))}, {through}}}"
+        leaf = bare(f["type"]).removesuffix("_foliage_placer")
+        height = {"acacia": 0, "dark_oak": 4}.get(leaf)
+        height = next(f[a] for a in ("height", "crown_height", "foliage_height", "trunk_height") if a in f) if height is None else height
+        chances = ("side_hole_chance",) if leaf == "poplar" else ("wide_bottom_layer_hole_chance", "corner_hole_chance", "hanging_leaves_chance", "hanging_leaves_extension_chance") if leaf == "cherry" else ()
+        foliage = (f"{{FOLIAGE_{leaf.upper()}, {number(f['radius'])}, {number(f['offset'])}, {number(height)}, {f.get('leaf_placement_attempts', 0)}, "
+                   f"{{{', '.join(flt(f[a]) for a in chances) or '0.0f'}}}}}")
+        clipped = z.get("min_clipped_height", -1)
+        if bare(z["type"]) == "two_layers_feature_size":
+            size = f"{{{z.get('limit', 1)}, 0, {z.get('lower_size', 0)}, {z.get('upper_size', 1)}, {z.get('upper_size', 1)}, {clipped}}}"
+        else:
+            size = f"{{{z.get('limit', 1)}, {z.get('upper_limit', 1)}, {z.get('lower_size', 0)}, {z.get('middle_size', 1)}, {z.get('upper_size', 1)}, {clipped}}}"
+        roots = "false, {}"
+        if "root_placer" in n:
+            p = n["root_placer"]
+            m, a, one_of = p["mangrove_root_placement"], p.get("above_root_placement"), lambda b: self.set_id(self.block_list(b))
+            on_top = f"{state(a['above_root_provider'])}, {flt(a['above_root_placement_chance'])}" if a else "NO_STATE, 0.0f"
+            roots = (f"true, {{{number(p['trunk_offset_y'])}, {state(p['root_provider'])}, {on_top}, {one_of(m['can_grow_through'])}, {one_of(m['muddy_roots_in'])}, {state(m['muddy_roots_provider'])}, "
+                     f"{m['max_root_width']}, {m['max_root_length']}, {flt(m['random_skew_chance'])}}}")
+        return (f"{state(n['trunk_provider'])}, {state(n['foliage_provider'])}, {state(n.get('below_trunk_provider', 'soil_beneath_tree'))}, {trunk}, {foliage}, {size}, "
+                f"{yes(n.get('ignore_vines', False))}, {roots}")
+
+    def decorator(self, d: dict[str, Any]) -> str:
+        """What a tree is dressed with, as a call to TreeDecorator t"""
+        t, state = bare(d["type"]), self.provider
+        ways = "static constexpr int d[] = {" + ", ".join(str(FACING.index(x)) for x in d.get("directions", [])) + "}; "
+        if t in ("beehive", "cocoa", "creaking_heart", "leave_vine", "shelf_mushroom"):
+            return f"t.{t}({flt(d['probability'])}); "
+        if t == "trunk_vine":
+            return "t.trunk_vine(); "
+        if t == "alter_ground":
+            return f"t.alter_ground({state(d['provider'])}); "
+        if t == "place_on_ground":
+            return f"t.place_on_ground({d.get('tries', 128)}, {d.get('radius', 2)}, {d.get('height', 1)}, {state(d['block_state_provider'])}); "
+        if t == "attached_to_logs":
+            return f"{{ {ways}t.attached_to_logs({flt(d['probability'])}, {state(d['block_provider'])}, d, {len(d['directions'])}); }} "
+        if t == "attached_to_leaves":
+            return (f"{{ {ways}t.attached_to_leaves({flt(d['probability'])}, {d['exclusion_radius_xz']}, {d['exclusion_radius_y']}, {state(d['block_provider'])}, {d['required_empty_blocks']}, "
+                    f"d, {len(d['directions'])}); }} ")
+        if t == "pale_moss":
+            patch = self.feature("pale_moss_patch")
+            return f"t.pale_moss({flt(d['leaves_probability'])}, {flt(d['trunk_probability'])}, {flt(d['ground_probability'])}, [&](Pos p) {{ {patch}(l, r, f, p); }}); "
+        raise NotYet("decorator " + t)
 
     # ------------------------------------------------------------------------------------------------ places
 
@@ -529,6 +618,9 @@ class FeatureCompiler:
         out = ["enum SurviveKind : int { " + ", ".join("SURVIVE_" + k for k in kinds) + " };"]
         out += table("uint8_t", "survive_kind", (r[0] for r in rows)) + table("uint16_t", "survive_set", (r[1] for r in rows))
         out += table("uint8_t", "plant_family", (r[3] for r in rows))
+        shapes = ["FIXED"] + list(dict.fromkeys(SHAPES.values()))
+        out += ["enum ShapeKind : int { " + ", ".join("SHAPE_" + k for k in shapes) + " };"]
+        out += table("uint8_t", "shape_kind", (shapes.index(next((SHAPES[c] for c in self.states.classes[b] if c in SHAPES), "FIXED")) for b in sorted(self.blocks, key=self.blocks.get)))
         out += [f"MCCUDA_HD bool block_burns(int block) {{ return {self.is_in([i for i, r in enumerate(rows) if r[2]], 'block')}; }}"]
         return out + ["MCCUDA_HD bool same_plant(int a, int b) { return a == b || (plant_family(a) && plant_family(a) == plant_family(b)); }", ""]
 

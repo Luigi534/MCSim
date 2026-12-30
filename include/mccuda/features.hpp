@@ -65,6 +65,21 @@ MCCUDA_HD Pos go(Pos p, int d, int n = 1) { return {p.x + step_x(d) * n, p.y + s
 MCCUDA_HD Pos off(Pos p, int x, int y, int z) { return {p.x + x, p.y + y, p.z + z}; }
 MCCUDA_HD BlockProp side_prop(int d) { constexpr BlockProp s[] = {P_DOWN, P_UP, P_NORTH, P_SOUTH, P_WEST, P_EAST}; return s[d]; }
 
+// The random numbers of the region itself, apart from the decorations': xoroshiro's in the Overworld, java.util.Random's in the others
+struct RegionRandom {
+    bool legacy;
+    Xoroshiro128PP x;
+    LegacyRandomSource old;
+    MCCUDA_HD bool next_boolean() { return legacy ? old.next_bits(1) != 0 : (x.next_u64() & 1) != 0; }
+    MCCUDA_HD int next_int(int bound) {
+        if (legacy) return old.next_int(bound);
+        uint32_t b = static_cast<uint32_t>(bound);
+        uint64_t m = (x.next_u64() & 0xffffffffull) * b;
+        if (static_cast<uint32_t>(m) < b) for (uint32_t least = (0u - b) % b; static_cast<uint32_t>(m) < least;) m = (x.next_u64() & 0xffffffffull) * b;
+        return static_cast<int>(m >> 32);
+    }
+};
+
 enum HeightKind { OCEAN_FLOOR_WG, WORLD_SURFACE_WG, OCEAN_FLOOR, WORLD_SURFACE, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES, HEIGHT_KINDS };
 
 constexpr int AIR_STATE = 0;
@@ -82,7 +97,7 @@ struct FeatureLevel {
     ChunkBiomes* biomes;
     FeatureWork* work;
     int cx, cz;                                 // the chunk whose turn it is: it writes there and in the eight around
-    Xoroshiro128PP own;                         // the random numbers of the region itself, apart from the decorations'
+    RegionRandom own;
 
     MCCUDA_HD int chunk(int x, int z) const { return ((z >> 4) - z0) * nx + (x >> 4) - x0; }
     MCCUDA_HD bool known(int x, int z) const { int a = (x >> 4) - x0, b = (z >> 4) - z0; return a >= 0 && b >= 0 && a < nx && b < nz; }
@@ -254,6 +269,8 @@ MCCUDA_HD_FN bool place_scattered_ore(FeatureLevel& l, FeatureRandom& r, Pos o, 
 
 #include "mccuda/block_rules.hpp"
 #include "mccuda/feature_kinds.hpp"
+#include "mccuda/shape_rules.hpp"
+#include "mccuda/trees.hpp"
 #include "mccuda/generated/feature_table.hpp"
 
 namespace mccuda {
@@ -281,6 +298,8 @@ MCCUDA_HD_FN void feature_ready(FeatureLevel& l, int chunk) {
 MCCUDA_HD_FN void feature_work(FeatureWork& w, const TerrainState& t) {
     Xoroshiro128PP r = t.ow_root.from_hash("minecraft:worldgen_region_random");
     w.region = XoroshiroPositional::fork(r);
+    LegacyRandomSource o = t.ne_root.from_hash("minecraft:worldgen_region_random");
+    w.old_region = LegacyPositional::fork(o);
     feature_noises(w, static_cast<uint64_t>(t.seed));
     w.overflows = 0;
 }
@@ -293,7 +312,7 @@ MCCUDA_HD_FN void decorate_chunk(FeatureLevel& l, int cx, int cz, const uint64_t
         const ChunkBiomes& b = l.biomes[(z - l.z0) * l.nx + x - l.x0];
         near[0] |= b.present[0]; near[1] |= b.present[1];
     }
-    l.own = random_at(l.work->region, cx * 16, 0, cz * 16);
+    l.own = {l.dim != 0, random_at(l.work->region, cx * 16, 0, cz * 16), random_at(l.work->old_region, cx * 16, 0, cz * 16)};
     FeatureRandom r;
     uint64_t seed = r.decoration_seed(static_cast<uint64_t>(l.t->seed), cx * 16, cz * 16);
     for (int f = feature_first(l.dim); f < feature_first(l.dim + 1); f++) {

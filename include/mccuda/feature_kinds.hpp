@@ -16,14 +16,28 @@ MCCUDA_HD int number(int id, FeatureRandom& r) { return id > NUMBER_CASES ? id :
 MCCUDA_HD int maybe(int id, const FeatureLevel& l, FeatureRandom& r, Pos p) { return id >= 0 ? id : provide_case(id, l, r, p); }
 MCCUDA_HD int provide(int id, const FeatureLevel& l, FeatureRandom& r, Pos p) { int s = maybe(id, l, r, p); return s == NO_STATE ? l.at(p) : s; }
 
-constexpr int PATCH = 1024, LAYER_SPOTS = 4096;
+constexpr int PATCH = 1024, LAYER_SPOTS = 4096, TREE = 4096, TREE_BOX = 1 << 18;
+
+struct FoliageSpot { Pos p; int wider; bool wide; };
+
+// What a tree is made of, while it grows
+struct TreeWork {
+    JavaPosSet<TREE> roots, trunks, leaves;
+    Pos root_list[TREE], log_list[TREE], leaf_list[TREE], shuffled[TREE], added[TREE * 2], queue[2][TREE];
+    int root_count, log_count, leaf_count, added_count;
+    FoliageSpot foliage[256];
+    int foliage_count;
+    uint64_t box[TREE_BOX / 64];
+};
 
 // What the decorations need besides the level, too big for a stack
 struct FeatureWork {
-    XoroshiroPositional region;                 // seeds the random numbers of a region
+    XoroshiroPositional region;                 // seed the random numbers of a region, in the Overworld and elsewhere
+    LegacyPositional old_region;
     NormalNoiseState noises[FEATURE_NOISES];
     Pos spots[LAYER_SPOTS];
     JavaPosSet<PATCH> patch, wet;
+    TreeWork tree;
     int overflows;                              // lists that turned out too short: must stay 0
 };
 
@@ -153,7 +167,7 @@ MCCUDA_HD_FN void place_moss_carpet(FeatureLevel& l, Pos p) {
     bool any = false;
     for (int i = 0; i < 4; i++) {
         BlockProp q = side_prop(side_of(i));
-        if (state_get(top, q) != PropValue::EAST_NONE && !(l.own.next_u64() & 1)) top = state_with(top, q, PropValue::EAST_NONE);
+        if (state_get(top, q) != PropValue::EAST_NONE && !l.own.next_boolean()) top = state_with(top, q, PropValue::EAST_NONE);
         any |= state_get(top, q) != PropValue::EAST_NONE;
     }
     if (!any || top == before) return;
