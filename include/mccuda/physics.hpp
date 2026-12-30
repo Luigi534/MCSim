@@ -605,9 +605,20 @@ MCCUDA_HD_FN void step_player_physics(
     const BlockProps& bp_eye   = reg.blocks[b_eye];
     const BlockProps& bp_under = reg.blocks[b_under];
 
-    p.in_water      = (block_is_waterlogged(bp_feet, mf) || block_is_waterlogged(bp_mid, mm)) ? 1 : 0;
+    // Entity.updateFluidHeight: the water has a surface (8/9 of the block, less as it thins), and the feet are under it
+    float water_h = 0.0f;
+    if (block_is_waterlogged(bp_feet, mf)) {
+        bool more = block_is_waterlogged(reg.blocks[world_get_block(pool, delta, fx, fy_feet + 1, fz)], 0);
+        int lvl = (bp_feet.behavior_class == BEHAVIOR_WATER && (mf & 15u) < 8) ? (mf & 7) : 0;
+        water_h = static_cast<float>(fy_feet) + (more ? 1.0f : static_cast<float>(8 - lvl) / 9.0f) - p.y;
+    } else if (block_is_waterlogged(bp_mid, mm)) {
+        water_h = p_height * 0.5f;
+    }
+    p.in_water      = (water_h > 0.0f) ? 1 : 0;
     p.in_lava       = (bp_feet.behavior_class == BEHAVIOR_LAVA  || bp_mid.behavior_class == BEHAVIOR_LAVA)  ? 1 : 0;
-    p.eyes_in_water = block_is_waterlogged(bp_eye, me) ? 1 : 0;
+    p.eyes_in_water = (block_is_waterlogged(bp_eye, me) &&
+                       (p.y + eye_h - static_cast<float>(fy_eye) < 8.0f / 9.0f ||
+                        block_is_waterlogged(reg.blocks[world_get_block(pool, delta, fx, fy_eye + 1, fz)], 0))) ? 1 : 0;
     p.on_climbable  = ((bp_feet.flags | bp_mid.flags) & BF_CLIMBABLE) ? 1 : 0;
     p.stuck_cobweb  = (bp_feet.behavior_class == BEHAVIOR_COBWEB || bp_mid.behavior_class == BEHAVIOR_COBWEB) ? 1 : 0;
 
@@ -619,12 +630,15 @@ MCCUDA_HD_FN void step_player_physics(
     // 5. Sprint logic (MC 26.3: requires forward > 0, food > 6, not sneaking, not using item, not horz collided)
     bool can_sprint = (!cfg.enable_hunger || p.food_level > mc::SPRINT_MIN_FOOD) &&
                       !p.sneaking && (p.use_mode == 0) && (act.forward > 0);
-    if (act.sprint && can_sprint && !p.horizontal_collision) {
+    const bool blocked = p.horizontal_collision && !p.swimming; // a bank does not stop a swimmer
+    if (act.sprint && can_sprint && !blocked) {
         p.sprinting = 1;
-    } else if (!can_sprint || p.horizontal_collision) {
+    } else if (!can_sprint || blocked) {
         p.sprinting = 0;
     }
-    p.swimming = (p.in_water && p.sprinting && p.eyes_in_water) ? 1 : 0;
+    // no sprint in shallow water (LocalPlayer.isSprintingPossible); a swimmer goes on until out of the water
+    if (p.in_water && !p.eyes_in_water && !p.swimming) p.sprinting = 0;
+    p.swimming = (p.in_water && p.sprinting && (p.eyes_in_water || p.swimming)) ? 1 : 0;
 
     // 6. Compute exact MC 26.3 input vector (LocalPlayer.modifyInputSpeedForSquareMovement)
     // Bytecode verbatim: unit = v / len; distToSquare = 1 / max(|unit.x|, |unit.y|);
@@ -674,7 +688,7 @@ MCCUDA_HD_FN void step_player_physics(
     }
 
     if (act.jump) {
-        if (p.in_water || p.in_lava) {
+        if ((p.in_water && (water_h > 0.4f || !p.on_ground)) || p.in_lava) {
             p.vy += mc::WATER_SWIM_UP_BOOST;
         } else if (p.on_ground && p.no_jump_delay == 0) {
             p.vy = fmaxf(jump_str, p.vy);
@@ -836,7 +850,10 @@ MCCUDA_HD_FN void step_player_physics(
 
         if (p.swimming) {
             Vec3f look = view_vector(p.pitch, p.yaw);
-            p.vy += (look.y - p.vy) * 0.1f;
+            // Player.travel: gently, and not up out of the water
+            bool room = look.y <= 0.0f || act.jump ||
+                        block_is_waterlogged(reg.blocks[world_get_block(pool, delta, fx, fast_floor(p.y + 0.9f), fz)], 0);
+            if (room) p.vy += (look.y - p.vy) * (look.y < -0.2f ? 0.085f : 0.06f);
         }
         AABB box = AABB::from_entity(p.x, p.y, p.z, mc::PLAYER_WIDTH, p_height);
         Vec3f actual = collide_with_world(pool, delta, reg, box, {p.vx, p.vy, p.vz}, p.on_ground != 0, mc::STEP_HEIGHT);
@@ -844,7 +861,13 @@ MCCUDA_HD_FN void step_player_physics(
         p.horizontal_collision = (fabsf(p.vx - actual.x) > 1e-5f || fabsf(p.vz - actual.z) > 1e-5f) ? 1 : 0;
         p.vertical_collision   = (fabsf(p.vy - actual.y) > 1e-5f) ? 1 : 0;
         p.on_ground            = (p.vy < 0.0f && p.vertical_collision) ? 1 : 0;
-        if (p.horizontal_collision && act.jump) p.vy = 0.3f; // Exit water onto shore!
+        bool shore = false; // LivingEntity.travelInWater: against a bank with room 0.6 higher
+        if (p.horizontal_collision) {
+            float up = p.vy + 0.6f - p.y + prev_y;
+            AABB b = AABB::from_entity(p.x, p.y, p.z, mc::PLAYER_WIDTH, p_height).move(p.vx, up, p.vz);
+            shore = !aabb_collides_world(pool, delta, reg, b) &&
+                    !block_is_waterlogged(reg.blocks[world_get_block(pool, delta, fast_floor(p.x + p.vx), fast_floor(p.y + up), fast_floor(p.z + p.vz))], 0);
+        }
         if (fabsf(p.vx - actual.x) > 1e-5f) p.vx = 0.0f;
         if (fabsf(p.vz - actual.z) > 1e-5f) p.vz = 0.0f;
         if (p.vertical_collision) p.vy = 0.0f;
@@ -852,7 +875,8 @@ MCCUDA_HD_FN void step_player_physics(
         p.vx *= drag_h;
         p.vy *= mc::WATER_DRAG_VERT;
         p.vz *= drag_h;
-        if (!p.swimming) p.vy -= mc::GRAVITY * mc::WATER_GRAVITY_FACTOR;
+        if (!p.sprinting) p.vy -= mc::GRAVITY / 16.0f; // LivingEntity.getFluidFallingAdjustedMovement
+        if (shore) p.vy = 0.3f;
     } else if (p.in_lava) {
         apply_relative_accel(mc::LAVA_ACCEL);
         AABB box = AABB::from_entity(p.x, p.y, p.z, mc::PLAYER_WIDTH, p_height);
