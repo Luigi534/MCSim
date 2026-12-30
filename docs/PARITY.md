@@ -1,0 +1,25 @@
+# Parité avec Minecraft Java 26.4.1
+
+Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai serveur de jeu, sur processeur (Linux).
+**Rien de ceci n'a été essayé sur GPU ici** : les chiffres « sur la carte » de `verify/README.md` n'ont pas été revérifiés.
+
+| Domaine | Comment | Résultat mesuré (2026-12-30, CPU) | État |
+|---|---|---|---|
+| Mouvement du joueur | `scenes.py --n 3000 --cpu` | 99,2 % des scènes identiques ; 52 sortes à 100 %, sauf terre labourée 59,6 % (dé aléatoire) | bon |
+| Eau et lave (overworld) | `flow.py --n 900 --cpu` | 100 % sur deux essais, 99,9 % sur un (1 monde `both_washed`) : cause pas trouvée | à surveiller |
+| Terrain et biomes | `terrain.py`, une graine | 432 chunks sur 432 identiques (3 dimensions, seulement les biomes rencontrés) | bon |
+| Décorations | `features.py --biomes all --spots 1`, même graine | 1575 chunks sur 1575 identiques, 239 décorations | bon |
+| Fonctions de densité | `density.py 3000 1` | identiques | bon |
+| Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
+| Structures (villages, mines, forteresses...) | | | pas fait |
+| Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
+| Minage, pose, butin, recettes | | | pas comparé |
+| Sable, gravier, ticks aléatoires, redstone | | | pas comparé |
+| Monstres et animaux | | | pas comparé |
+| Combat, projectiles, explosions, dragon | | | pas comparé |
+| Faim, soin, montures, limites du monde | | | pas comparé |
+
+## Journal
+
+- 2026-12-30 : branche `parity-26.4.1` vérifiée sous Linux avec JDK 25 et le serveur 26.4.1 de Mojang. Les chiffres annoncés
+  se confirment sur CPU. Les tables régénérées depuis le jeu ne changent aucun fichier suivi par git.
