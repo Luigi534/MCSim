@@ -78,21 +78,31 @@ struct World {
     }
     MCCUDA_HD bool free_of_blocks(const Box& a) const { return !each(a, [](const Box&, int, int, int) { return true; }); }
 
-    // Shapes.collide on one axis (0 x, 1 y, 2 z)
+    // Shapes.collide on one axis (0 x, 1 y, 2 z). A body already inside a shape stops at the next edge of any of its boxes: VoxelShape.collideX
     MCCUDA_HD double slide(int axis, const Box& m, const Box& area, double d) const {
         constexpr double E = 1e-7;
-        each(area, [&](const Box& b, int, int, int) {
-            if (fabs(d) < E) { d = 0; return true; }
-            const bool x = axis == 0 || (m.x0 + E < b.x1 && m.x1 - E >= b.x0);
-            const bool y = axis == 1 || (m.y0 + E < b.y1 && m.y1 - E >= b.y0);
-            const bool z = axis == 2 || (m.z0 + E < b.z1 && m.z1 - E >= b.z0);
-            if (!x || !y || !z) return false;
-            const double lo = axis == 0 ? b.x0 : axis == 1 ? b.y0 : b.z0, hi = axis == 0 ? b.x1 : axis == 1 ? b.y1 : b.z1;
-            const double a = axis == 0 ? m.x0 : axis == 1 ? m.y0 : m.z0, c = axis == 0 ? m.x1 : axis == 1 ? m.y1 : m.z1;
-            if (d > 0 && lo > c - E) d = fmin(d, lo - c);
-            else if (d < 0 && hi <= a + E) d = fmax(d, hi - a);
-            return false;
-        });
+        auto low = [axis](const Box& b) { return axis == 0 ? b.x0 : axis == 1 ? b.y0 : b.z0; };
+        auto top = [axis](const Box& b) { return axis == 0 ? b.x1 : axis == 1 ? b.y1 : b.z1; };
+        const double a = low(m), c = top(m);
+        const int x0 = fast_floor_d(area.x0), x1 = fast_floor_d(area.x1), z0 = fast_floor_d(area.z0), z1 = fast_floor_d(area.z1);
+        const int y0 = fast_floor_d(area.y0) - 1, y1 = fast_floor_d(area.y1);
+        Box s[MAX_BOXES];
+        for (int y = y0; y <= y1; ++y) for (int z = z0; z <= z1; ++z) for (int x = x0; x <= x1; ++x) {
+            const int n = shapes(x, y, z, s);
+            for (int i = 0; i < n; ++i) {
+                const Box& b = s[i];
+                if (!area.meets(b)) continue;
+                if (fabs(d) < E) return 0;
+                if (!((axis == 0 || (m.x0 + E < b.x1 && m.x1 - E >= b.x0)) && (axis == 1 || (m.y0 + E < b.y1 && m.y1 - E >= b.y0)) &&
+                      (axis == 2 || (m.z0 + E < b.z1 && m.z1 - E >= b.z0)))) continue;
+                const double lo = low(b), hi = top(b);
+                for (int k = 0; k < 2 * n; ++k) {
+                    const double g = k & 1 ? top(s[k >> 1]) : low(s[k >> 1]);
+                    if (d > 0 && g >= lo && g < hi && g > c - E) d = fmin(d, g - c);
+                    else if (d < 0 && g > lo && g <= hi && g <= a + E) d = fmax(d, g - a);
+                }
+            }
+        }
         return d;
     }
     // Entity.collideWithShapes: y, then the longer of x and z
@@ -746,7 +756,12 @@ MCCUDA_HD_FN void step_player_body(EnvState& env, const BaseWorldPool& pool, con
                 world_set_block(pool, delta, ex, ey, ez, BlockId::DIRT, 0);
                 if (p.y < ey + 1.0) p.y = ey + 1.0;
             }
-            const double far = stood_kind == BEHAVIOR_BED ? p.fall_distance * 0.5f : p.fall_distance;
+            double far = stood_kind == BEHAVIOR_BED ? p.fall_distance * 0.5f : p.fall_distance;
+            if (stood == BlockId::POINTED_DRIPSTONE || stood == BlockId::SULFUR_SPIKE || stood == BlockId::ICICLE) { // SpeleothemBlock.fallOnDamage: only a tip that points up
+                uint8_t spike = 0;
+                world_get_block_and_meta(pool, delta, ex, ey, ez, &spike);
+                if ((spike & 0xF) == 0) { far += 2.5; part = 2.0f; }
+            }
             double safe = 3.0;
             if (p.effect_ticks[mc::EFF_JUMP_BOOST] > 0) safe += p.effect_amp[mc::EFF_JUMP_BOOST] + 1;
             const double hurt = floor((far + 1.0E-6 - safe) * part);

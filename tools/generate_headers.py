@@ -8,9 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 GEN_INC = ROOT / "include" / "mccuda" / "generated"
-SRC_DIR = ROOT / "src"
-MC_JAR = Path(os.environ.get("APPDATA", "")) / ".minecraft" / "versions" / "26.3" / "26.3.jar"
-DUMP_JSON = TOOLS / "mc263_dump.json"
+SRC_DIR = ROOT / "src" / "world"
+MC_JAR = Path(os.environ.get("MCSIM_JAR") or Path(os.environ.get("APPDATA", "")) / ".minecraft" / "versions" / "26.4.1" / "26.4.1.jar")
+DUMP_JSON = Path(os.environ.get("MCSIM_DUMP") or TOOLS / "mc263_dump.json")
 
 
 def sanitize_ident(name: str) -> str:
@@ -731,12 +731,12 @@ def main():
     # 1. Generate include/mccuda/generated/ids.hpp
     lines = [
         "#pragma once",
-        "// AUTO-GENERATED from official Minecraft 26.3 live registries.",
+        "// AUTO-GENERATED from official Minecraft 26.4.1 live registries.",
         "#include <cstdint>",
         "",
         "namespace mccuda {",
         f"constexpr int MC_VERSION_MAJOR = 26;",
-        f"constexpr int MC_VERSION_MINOR = 3;",
+        f"constexpr int MC_VERSION_MINOR = 4;",
         f"constexpr int NUM_BLOCKS       = {len(blocks)};",
         f"constexpr int NUM_ITEMS        = {len(items)};",
         f"constexpr int NUM_ENTITY_TYPES = {len(entities)};",
@@ -779,8 +779,9 @@ def main():
 
     # 2. Generate src/generated_registries.cpp
     cpp = [
-        "// AUTO-GENERATED from official Minecraft 26.3 live registries + data/minecraft/.",
+        "// AUTO-GENERATED from official Minecraft 26.4.1 live registries + data/minecraft/.",
         "#include \"mccuda/registry_types.hpp\"",
+        "#include \"mccuda/block_shapes.hpp\"",
         "#include \"mccuda/generated/ids.hpp\"",
         "",
         "namespace mccuda {",

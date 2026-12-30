@@ -201,6 +201,13 @@ def encode_block_meta(block_name: str, props: dict[str, str], loot_id: int = 0) 
         meta |= {"east": 0, "west": 1, "south": 2, "north": 3}.get(props.get("facing", "north"), 3) << 2
     elif short.endswith("_fence_gate"):
         meta |= {"east": 0, "west": 1, "south": 2, "north": 3}.get(props.get("facing", "north"), 3) | (4 if props.get("open") == "true" else 0)
+    elif "thickness" in props:
+        # 0=tip, 1=tip_merge, 2=frustum, 3=middle, 4=base, +8 hanging
+        meta |= {"tip": 0, "tip_merge": 1, "frustum": 2, "middle": 3, "base": 4}[props["thickness"]] | (8 if props.get("vertical_direction") == "down" else 0)
+    elif short.endswith(("_cluster", "amethyst_bud")) or short == "ice_crystal":
+        meta |= {"up": 0, "down": 1, "east": 2, "west": 3, "south": 4, "north": 5}[props.get("facing", "up")]
+    elif short in ("brittle_ice", "frosted_ice"):
+        meta |= int(props.get("age", 0))
     elif short in ("ladder", "hopper", "grindstone", "bell") or short.endswith(("anvil", "_bed", "_shelf", "_wall_skull", "_wall_head", "_wall_hanging_sign")):
         # 0=east, 1=west, 2=south, 3=north, 4=down (hopper)
         meta |= {"east": 0, "west": 1, "south": 2, "north": 3, "down": 4}.get(props.get("facing", "north"), 3)

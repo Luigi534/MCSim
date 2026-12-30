@@ -42,10 +42,15 @@ struct BlockShapes {
     }
     // the bottom of a block covers the middle, or one arm (0..3), of the one below: WallBlock.isCovered
     MCCUDA_HD static bool covers(const AABB* b, int n, int arm) {
-        float x0 = 0.4375f, x1 = 0.5625f, z0 = 0.4375f, z1 = 0.5625f;
-        if (arm == 0) x1 = 1; else if (arm == 1) x0 = 0; else if (arm == 2) z1 = 1; else if (arm == 3) z0 = 0;
-        for (int i = 0; i < n; ++i) if (b[i].min_y <= 0 && b[i].min_x <= x0 && b[i].max_x >= x1 && b[i].min_z <= z0 && b[i].max_z >= z1) return true;
-        return false;
+        for (int step = arm < 0 || arm > 3 ? 8 : 0; step < 9; ++step) { // a sixteenth at a time, from the edge to the middle: more than one box may do it
+            float x0 = 0.4375f, x1 = 0.5625f, z0 = 0.4375f, z1 = 0.5625f;
+            const float t0 = step == 8 ? 0.4375f : step * 0.0625f, t1 = step == 8 ? 0.5625f : t0 + 0.0625f;
+            if (arm == 1) { x0 = t0; x1 = t1; } else if (arm == 0) { x0 = 1 - t1; x1 = 1 - t0; } else if (arm == 3) { z0 = t0; z1 = t1; } else if (arm == 2) { z0 = 1 - t1; z1 = 1 - t0; }
+            bool full = false;
+            for (int i = 0; i < n; ++i) full |= b[i].min_y <= 0 && b[i].min_x <= x0 && b[i].max_x >= x1 && b[i].min_z <= z0 && b[i].max_z >= z1;
+            if (!full) return false;
+        }
+        return true;
     }
     // WallBlock.shouldRaisePost: a wall under a wall with a post has one too, so a pile of walls is settled from its top down
     MCCUDA_HD_FN bool post(int x, int y, int z) const {
@@ -84,12 +89,13 @@ struct BlockShapes {
                 o[0] = {b.bb_min_x, b.bb_min_y, b.bb_min_z, b.bb_max_x, b.bb_max_y, b.bb_max_z};
                 return 1;
             case KIND_TABLE: case KIND_SCAFFOLD: return table_boxes(id, m, o); // scaffolding: only from above, see player_body.hpp
-            case KIND_BAMBOO: case KIND_SPIKE: { // BlockState.getOffset; the numbers of the registry are those of the block at 0, 0
+            case KIND_BAMBOO: case KIND_SPIKE: { // BlockState.getOffset; the boxes are those of the block at 0, 0
                 const float most = k == KIND_BAMBOO ? 0.25f : 0.125f;
                 int64_t s = static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(x) * 3129871u)) ^ (z * 116129781LL);
                 s = static_cast<int64_t>(static_cast<uint64_t>(s) * static_cast<uint64_t>(s) * 42317861ULL + static_cast<uint64_t>(s) * 11ULL) >> 16;
                 const float dx = clampf(((s & 15) / 15.0f - 0.5f) * 0.5f, -most, most) + most, dz = clampf(((s >> 8 & 15) / 15.0f - 0.5f) * 0.5f, -most, most) + most;
-                o[0] = {b.bb_min_x + dx, b.bb_min_y, b.bb_min_z + dz, b.bb_max_x + dx, b.bb_max_y, b.bb_max_z + dz};
+                if (k == KIND_SPIKE) table_boxes(id, m, o); else o[0] = {b.bb_min_x, b.bb_min_y, b.bb_min_z, b.bb_max_x, b.bb_max_y, b.bb_max_z};
+                o[0] = o[0].move(dx, 0, dz);
                 return 1;
             }
             case KIND_POWDER: return 0; // a floor only to some: see player_body.hpp
@@ -134,11 +140,28 @@ struct BlockShapes {
                 for (int d = 0; d < 4; ++d) arm[d] = joins(k, x, y, z, d);
                 const bool wall = k == KIND_WALL;
                 const float half = wall ? 0.1875f : k == KIND_PANE ? 0.0625f : 0.125f, thick = wall ? 0.25f : half, high = k == KIND_PANE ? 1.0f : 1.5f;
+                // cut into boxes the way BitSetDiscreteVoxelShape.forAllBoxes does: a body inside the shape stops at their edges
                 int n = 0;
-                if (!wall || raised) o[n++] = {0.5f - thick, 0, 0.5f - thick, 0.5f + thick, high, 0.5f + thick};
-                for (int d = 0; d < 4; ++d) if (arm[d])
-                    o[n++] = {d == 1 ? 0.0f : d == 0 ? 0.5f : 0.5f - half, 0, d == 3 ? 0.0f : d == 2 ? 0.5f : 0.5f - half,
-                              d == 0 ? 1.0f : d == 1 ? 0.5f : 0.5f + half, high, d == 2 ? 1.0f : d == 3 ? 0.5f : 0.5f + half};
+                const float a0 = 0.5f - half, a1 = 0.5f + half;
+                const bool fat = wall && raised;
+                const float p0 = fat ? 0.5f - thick : a0, p1 = fat ? 0.5f + thick : a1;
+                if (fat || !wall || arm[0] || arm[1] || arm[2] || arm[3]) {
+                    if (arm[1]) {
+                        o[n++] = {0, 0, a0, arm[0] ? 1.0f : p1, high, a1};
+                        if (fat) { o[n++] = {p0, 0, p0, p1, high, a0}; o[n++] = {p0, 0, a1, p1, high, p1}; }
+                        if (arm[3]) o[n++] = {a0, 0, 0, a1, high, p0};
+                        if (arm[2]) o[n++] = {a0, 0, p1, a1, high, 1};
+                    } else if (fat) {
+                        o[n++] = {p0, 0, p0, p1, high, p1};
+                        if (arm[3]) o[n++] = {a0, 0, 0, a1, high, p0};
+                        if (arm[2]) o[n++] = {a0, 0, p1, a1, high, 1};
+                        if (arm[0]) o[n++] = {p1, 0, a0, 1, high, a1};
+                    } else if (arm[0] && !arm[2] && !arm[3]) o[n++] = {a0, 0, a0, 1, high, a1};
+                    else {
+                        o[n++] = {a0, 0, arm[3] ? 0.0f : a0, a1, high, arm[2] ? 1.0f : a1};
+                        if (arm[0]) o[n++] = {a1, 0, a0, 1, high, a1};
+                    }
+                }
                 return n;
             }
         }

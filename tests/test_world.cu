@@ -127,13 +127,13 @@ struct HostSandbox {
     }
 };
 
-// 1. Verify exact Minecraft 26.3 registries
+// 1. Verify exact Minecraft 26.4.1 registries
 static void test_registries() {
-    printf("[Test 1] Minecraft 26.3 Registries...\n");
+    printf("[Test 1] Minecraft 26.4.1 Registries...\n");
     RegistryTables reg = get_host_registries();
-    CHECK(reg.num_blocks == 1286, "Expected 1286 blocks, got %d", reg.num_blocks);
-    CHECK(reg.num_items == 1658, "Expected 1658 items, got %d", reg.num_items);
-    CHECK(reg.num_entities == 161, "Expected 161 entities, got %d", reg.num_entities);
+    CHECK(reg.num_blocks == 1311, "Expected 1311 blocks, got %d", reg.num_blocks);
+    CHECK(reg.num_items == 1686, "Expected 1686 items, got %d", reg.num_items);
+    CHECK(reg.num_entities == 163, "Expected 163 entities, got %d", reg.num_entities);
     CHECK(reg.num_recipes > 1000, "Expected >1000 crafting recipes, got %d", reg.num_recipes);
     CHECK(reg.num_smelting > 50, "Expected >50 smelting recipes, got %d", reg.num_smelting);
 
@@ -964,7 +964,7 @@ static void test_java_263_jvm_differential_parity() {
               i, got_magic, java_golden::MAGIC_ABSORB_OUT[i]);
     }
 
-    // 4. Verify all 51 official MC 26.3 Damage Types & 67 official Biomes loaded!
+    // 4. Verify all 51 official MC 26.4.1 Damage Types & 68 official Biomes loaded!
     RegistryTables reg = get_host_registries();
     CHECK(reg.num_damage_types >= 50, "Expected >=50 damage types, got %d", reg.num_damage_types);
     CHECK(reg.num_biomes >= 65, "Expected >=65 official biomes, got %d", reg.num_biomes);

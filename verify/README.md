@@ -16,8 +16,9 @@ game test server and drives a real `Player` through its real tick. Nothing of th
 
 `game.py` finds the game's jar and libraries, and needs a JDK 25 (set `MCSIM_JDK` if it is elsewhere, and `GRADLE_USER_HOME` if the gradle cache is not in `~/.gradle`).
 
-After a new version of the game, `python verify\generate_shapes.py` asks the game for every state of every block and writes the collision boxes
-(`include/mccuda/generated/shapes.hpp`) and the numbers of the registry (hardness, blast resistance, friction, speed, jump).
+After a new version of the game, `python verify\update_registries.py` makes every table again from the game itself: blocks, items, entities, recipes,
+trades, biomes, the collision boxes of every state of every block (`include/mccuda/generated/shapes.hpp`) and their numbers (hardness, blast
+resistance, friction, speed, jump). `python verify\registries.py` then compares them with the game's.
 
 ## Where it stands
 
@@ -31,7 +32,8 @@ Every kind of scene is at 100 % in position and health, except farmland: it is t
 
 Covered: walking, sprinting, sneaking, jumping, stepping up, crawling, swimming, lava, fall damage, freezing, and slabs, stairs and their corners, snow, ice,
 slime, honey, soul sand, mud, beds, powder snow, cobwebs, berries, ladders, vines, fences, gates, walls, panes, doors, trapdoors, bamboo, cactus,
-magma, campfires, leaves, waterlogged blocks and furniture;
+magma, campfires, leaves, waterlogged blocks and furniture, and the blocks new in 26.4
+(snow and packed ice bricks, calcite, brittle ice, ice crystals, icicles);
 status effects, armor, the enchantments of armor, and elytra.
 
 ## Not compared yet

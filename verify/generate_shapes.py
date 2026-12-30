@@ -10,7 +10,7 @@ KINDS = ["BOX", "STAIR", "SLAB", "SNOW", "FENCE", "NETHER_FENCE", "WALL", "PANE"
 
 def kind(n):
     if n == "powder_snow": return "POWDER"
-    if n in ("bamboo", "scaffolding", "pointed_dripstone", "sulfur_spike"): return {"b": "BAMBOO", "s": "SCAFFOLD"}.get(n[0]) if n[:2] != "su" and n[0] != "p" else "SPIKE"
+    if n in ("bamboo", "scaffolding", "pointed_dripstone", "sulfur_spike"): return {"bamboo": "BAMBOO", "scaffolding": "SCAFFOLD"}.get(n, "SPIKE")
     if n == "snow": return "SNOW"
     if n == "nether_brick_fence": return "NETHER_FENCE"
     for end, k in (("_stairs", "STAIR"), ("_slab", "SLAB"), ("_fence", "FENCE"), ("_wall", "WALL"), ("_pane", "PANE"), ("_bars", "PANE"), ("_fence_gate", "GATE")):
@@ -45,7 +45,10 @@ def main():
             else:
                 k = "TABLE"
                 tables[tuple(sorted(shapes.items()))].append(i)
-        if k == "SCAFFOLD": tables[((0, base[2]),)].append(i)
+        if k in ("SCAFFOLD", "SPIKE"):
+            by = {}
+            for s in got: by.setdefault(encode_block_meta(n, s[0]) & 0x7F, s[2])
+            tables[tuple(sorted(by.items())) if k == "SPIKE" else ((0, base[2]),)].append(i)
         row = text[first + i].strip().strip(",").strip("{}").split(",")
         old = list(row)
         fr, sp, ju, ha, bl, tool = base[4]

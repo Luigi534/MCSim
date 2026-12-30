@@ -19,9 +19,9 @@ def classpath():
     return ";".join(os.path.abspath(j) for j in cp)
 
 
-def oracle(scenes, answers, main="Oracle"):
+def oracle(scenes, answers, main="Oracle", folder=HERE):
     os.makedirs(WORK, exist_ok=True)
-    cp, src, cls = classpath(), os.path.join(HERE, main + ".java"), os.path.join(WORK, main + ".class")
+    cp, src, cls = classpath(), os.path.join(folder, main + ".java"), os.path.join(WORK, main + ".class")
     if not os.path.exists(cls) or os.path.getmtime(cls) < os.path.getmtime(src):
         subprocess.run([os.path.join(JDK, "bin", "javac"), "-nowarn", "-proc:none", "-cp", cp, "-d", WORK, src], check=True)
     subprocess.run([os.path.join(JDK, "bin", "java"), "-Xmx2G", "-Doracle.tmp=" + os.path.abspath(WORK), "-cp", os.path.abspath(WORK) + ";" + cp, main, scenes, answers], check=True, cwd=WORK, stderr=None if os.environ.get("VERIFY_LOUD") else subprocess.DEVNULL)
