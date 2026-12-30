@@ -6,12 +6,18 @@ import game
 def main():
     tables = os.path.abspath(os.path.join(game.WORK, "biomes.txt"))
     jobs = tables + ".jobs"
-    open(jobs, "w").write("seed 0 false\ntables %s\n" % tables)
+    open(jobs, "w").write("seed 0 false\ntables %s\nfeatures %s.features\n" % (tables, tables))
     game.oracle(jobs, "-", "World")
+    compile_all(tables)
+
+
+def compile_all(tables):
     os.environ["MCSIM_JAR"] = game.classpath().split(";")[0]
     sys.path.insert(0, os.path.join(game.HERE, "..", "tools"))
-    import compile_terrain
-    compile_terrain.main(tables, open(tables + ".names").read().split())
+    import compile_terrain, compile_features
+    names = open(tables + ".names").read().split()
+    compile_terrain.main(tables, names)
+    compile_features.main(os.environ["MCSIM_JAR"], names, open(tables + ".features").read().splitlines())
 
 
 if __name__ == "__main__":

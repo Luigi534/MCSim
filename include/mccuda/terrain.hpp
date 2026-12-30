@@ -12,15 +12,18 @@ constexpr int GRID_VALUES = 5 * 49 * 5;         // corners of the finest cells (
 constexpr int WAY_BELOW = -32512;
 enum Ground : uint8_t { AIR_ = 0, SOLID_ = 1, WATER_ = 2, LAVA_ = 3, FLOWS = 0x80 };
 
-// Scratch space for one chunk
-struct TerrainWork {
+struct ChunkBiomes {
     int dim, cx, cz;                            // which chunk
+    int16_t biomes[6 * 98 * 6];                 // one a 4x4x4, a margin of one around the chunk: [x][z][y]
+};
+
+// Scratch space for one chunk
+struct TerrainWork : ChunkBiomes {
     CellCache cells;
     float corners[NR_NUM_CELL_GRIDS][GRID_VALUES];
     uint8_t ground[384 * 256];                  // what the densities say: [y][z][x]
     int16_t top[256];                           // highest index that is not air, -1: none
     uint32_t carved[256][12];
-    int16_t biomes[6 * 98 * 6];                 // one a 4x4x4, a margin of one around the chunk: [x][z][y]
     // aquifers: one random centre in each 16x12x16
     int aq_level[3 * 35 * 3];
     int8_t aq_x[3 * 35 * 3], aq_y[3 * 35 * 3], aq_z[3 * 35 * 3];
@@ -134,7 +137,7 @@ MCCUDA_HD double fiddle(uint64_t r) {
     return (static_cast<double>(m) / 1024.0 - 0.5) * 0.9;
 }
 
-MCCUDA_HD int quart_biome(const TerrainWork& w, int qx, int qy, int qz) {
+MCCUDA_HD int quart_biome(const ChunkBiomes& w, int qx, int qy, int qz) {
     Dimension d = dimension(w.dim);
     int x = qx - (w.cx * 4 - 1), z = qz - (w.cz * 4 - 1), y = qy - (d.low >> 2) + 1;
     int count = d.height / 4 + 2;
@@ -143,7 +146,7 @@ MCCUDA_HD int quart_biome(const TerrainWork& w, int qx, int qy, int qz) {
 }
 
 // The biome of a block: of the nearest of the eight 4x4x4 around it, each pushed about at random
-MCCUDA_HD_FN int block_biome(const TerrainState& t, const TerrainWork& w, int x, int y, int z) {
+MCCUDA_HD_FN int block_biome(const TerrainState& t, const ChunkBiomes& w, int x, int y, int z) {
     int ax = x - 2, ay = y - 2, az = z - 2, px = ax >> 2, py = ay >> 2, pz = az >> 2;
     int first = quart_biome(w, px, py, pz);
     bool same = true;
@@ -165,6 +168,7 @@ MCCUDA_HD_FN int block_biome(const TerrainState& t, const TerrainWork& w, int x,
     return quart_biome(w, px + (m >> 2 & 1), py + (m >> 1 & 1), pz + (m & 1));
 }
 
+MCCUDA_HD int block_biome(const TerrainState& t, const TerrainWork& w, int x, int y, int z) { return block_biome(t, static_cast<const ChunkBiomes&>(w), x, y, z); }
 MCCUDA_HD_FN float chunk_surface(const TerrainState& t, const TerrainWork& w, int x, int z) { return w.dim == 0 ? nr_ow_chunk_surface_level(t.nr, w.cells, x, 0, z) : 0.0f; }
 
 // ---------------------------------------------------------------------------------------------------- aquifers

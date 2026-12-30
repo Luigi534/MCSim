@@ -20,7 +20,7 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.chunk.status.*;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
@@ -31,6 +31,9 @@ import net.minecraft.world.level.storage.*;
  *  seed S structures(true|false)
  *  tables OUT                              the biome search trees, flat
  *  density OUT DIM POINTS NAMES...         the density functions NAMES at the int triples of the file POINTS
+ *  features OUT                            the decorations of each dimension, step by step, in the game's order
+ *  decorate OUT DIM X0 Z0 NX NZ NAMES      blocks of the chunks once they and their neighbours are decorated one after the other (along x,
+ *                                          then z), with the decorations listed in the file NAMES (- for the game's own loop)
  *  chunks OUT DIM STATUS X0 Z0 NX NZ       blocks (and biomes, block by block) of the chunks at a step of their making */
 public class World {
     static MinecraftServer server(long seed, boolean structures) throws Exception {
@@ -76,6 +79,45 @@ public class World {
     }
 
     static ServerLevel level(MinecraftServer s, String dim) { return s.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(dim))); }
+
+    @SuppressWarnings("unchecked")
+    static List<FeatureSorter.StepFeatureData> steps(ServerLevel level) throws Exception {
+        return ((java.util.function.Supplier<List<FeatureSorter.StepFeatureData>>) get(level.getChunkSource().getGenerator(), "featuresPerStep")).get();
+    }
+
+    static void decorate(ServerLevel level, int cx, int cz, Set<String> only) throws Exception {
+        var generator = level.getChunkSource().getGenerator();
+        var step = ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.FEATURES);
+        Method find = net.minecraft.server.level.ChunkMap.class.getDeclaredMethod("getUpdatingChunkIfPresent", long.class);
+        find.setAccessible(true);
+        ChunkAccess chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.TERRAIN, true);
+        var around = net.minecraft.util.StaticCache2D.<net.minecraft.server.level.GenerationChunkHolder>create(cx, cz, step.getAccumulatedRadiusOf(ChunkStatus.EMPTY),
+            (x, z) -> { try { return (net.minecraft.server.level.GenerationChunkHolder) find.invoke(level.getChunkSource().chunkMap, ChunkPos.pack(x, z)); } catch (Exception e) { throw new RuntimeException(e); } });
+        var region = new net.minecraft.server.level.WorldGenRegion(level, around, step, chunk);
+        if (only == null) {
+            generator.applyBiomeDecoration(region, chunk, level.structureManager().forWorldGenRegion(region));
+            return;
+        }
+        BlockPos origin = SectionPos.of(chunk.getPos(), level.getMinSectionY()).origin();
+        WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(0L));
+        long seed = random.setDecorationSeed(level.getSeed(), origin.getX(), origin.getZ());
+        Set<Holder<Biome>> biomes = new HashSet<>();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) region.getChunk(cx + x, cz + z).collectBiomesInPalette(biomes);
+        var placer = new net.minecraft.world.level.levelgen.placement.FeaturePlacer(region, generator);
+        var placed = level.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
+        int number = 0;
+        for (FeatureSorter.StepFeatureData d : steps(level)) {
+            for (int i = 0; i < d.features().size(); i++) {
+                var f = d.features().get(i);
+                if (!only.contains(placed.getKey(f).toString())) continue;
+                int at = number;
+                if (biomes.stream().noneMatch(b -> { var l = generator.getBiomeGenerationSettings(b).features(); return at < l.size() && l.get(at).stream().anyMatch(h -> h.value() == f); })) continue;
+                random.setFeatureSeed(seed, i, number);
+                placer.placeWithBiomeCheck(f, random, origin);
+            }
+            number++;
+        }
+    }
 
     static void write(String file, ByteBuffer b) throws IOException { try (var f = new FileOutputStream(file)) { f.getChannel().write(b); } }
 
@@ -125,6 +167,38 @@ public class World {
                     for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < shape.height(); y++) out.putFloat(buffer.get(volume.indexUnchecked(x, y, z)));
                 }
                 write(j[1], out.flip());
+            } else if (j[0].equals("features")) {
+                List<String> out = new ArrayList<>();
+                for (String dim : new String[]{"overworld", "the_nether", "the_end"}) {
+                    ServerLevel level = level(server, dim);
+                    var placed = level.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
+                    int step = 0;
+                    for (FeatureSorter.StepFeatureData d : steps(level)) {
+                        StringBuilder b = new StringBuilder(dim + " " + step++);
+                        for (var f : d.features()) b.append(' ').append(placed.getKey(f));
+                        out.add(b.toString());
+                    }
+                }
+                Files.write(Path.of(j[1]), out);
+            } else if (j[0].equals("decorate")) {
+                ServerLevel level = level(server, j[2]);
+                int x0 = Integer.parseInt(j[3]), z0 = Integer.parseInt(j[4]), nx = Integer.parseInt(j[5]), nz = Integer.parseInt(j[6]);
+                Set<String> only = j[7].equals("-") ? null : new HashSet<>(Files.readAllLines(Path.of(j[7])));
+                for (int cz = z0 - 2; cz < z0 + nz + 2; cz++) for (int cx = x0 - 2; cx < x0 + nx + 2; cx++)
+                    if (level.getChunkSource().getChunk(cx, cz, ChunkStatus.TERRAIN, true).getPersistedStatus() != ChunkStatus.TERRAIN) throw new IllegalStateException("already decorated: " + cx + " " + cz);
+                for (int cz = z0 - 1; cz <= z0 + nz; cz++) for (int cx = x0 - 1; cx <= x0 + nx; cx++) decorate(level, cx, cz, only);
+                Map<BlockState, Integer> known = new IdentityHashMap<>();
+                List<String> names = new ArrayList<>();
+                int low = level.getMinY(), high = level.getHeight();
+                ByteBuffer out = ByteBuffer.allocate(nx * nz * 256 * high * 2).order(ByteOrder.LITTLE_ENDIAN);
+                BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+                for (int cz = 0; cz < nz; cz++) for (int cx = 0; cx < nx; cx++) {
+                    ChunkAccess c = level.getChunkSource().getChunk(x0 + cx, z0 + cz, ChunkStatus.TERRAIN, true);
+                    for (int y = low; y < low + high; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        out.putShort((short) (int) known.computeIfAbsent(c.getBlockState(p.set(x, y, z)), s -> { names.add(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s)); return names.size() - 1; }));
+                }
+                write(j[1], out.flip());
+                Files.write(Path.of(j[1] + ".names"), names);
             } else if (j[0].equals("chunks")) {
                 ServerLevel level = level(server, j[2]);
                 int x0 = Integer.parseInt(j[4]), z0 = Integer.parseInt(j[5]), nx = Integer.parseInt(j[6]), nz = Integer.parseInt(j[7]), low = level.getMinY(), high = level.getHeight();

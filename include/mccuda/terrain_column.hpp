@@ -69,7 +69,7 @@ MCCUDA_HD_FN float biome_temperature(const TerrainState& t, int biome, int x, in
 }
 
 struct TerrainWork;
-MCCUDA_HD_FN int block_biome(const TerrainState& t, const TerrainWork& w, int x, int y, int z);
+MCCUDA_HD int block_biome(const TerrainState& t, const TerrainWork& w, int x, int y, int z);
 MCCUDA_HD_FN float chunk_surface(const TerrainState& t, const TerrainWork& w, int x, int z);
 
 struct Column {

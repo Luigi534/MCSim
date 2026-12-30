@@ -21,6 +21,9 @@ game test server and drives a real `Player` through its real tick. Nothing of th
       --biomes         go to every biome
       --at x,z         this place only (chunks)
       --gpu            compare the card's build
+    python verify\features.py --seed k     the same chunks once decorated (ores... see below), with the decorations MCSim has
+      --biomes all     go to every biome
+      --only a,b       only these decorations
     python verify\density.py 3000 k        every density function of the game at random points, to the last bit
 
 `game.py` finds the game's jar and libraries, and needs a JDK 25 (set `MCSIM_JDK` if it is elsewhere, and `GRADLE_USER_HOME` if the gradle cache is not in `~/.gradle`).
@@ -43,8 +46,12 @@ Water and lava: 900 random worlds on the card (30 kinds: holes, steps, stairs, s
 ice, water meeting lava), 108,000 ticks and 85,211 changed blocks: every block is the game's at every tick.
 
 The ground of a seed (stone, water, lava, caves, canyons, ore veins, surface, badlands, icebergs; the step before ores, trees and
-buildings), on the processor: every one of the 54 density functions is the game's to the last bit, and in 1,040 chunks of two seeds,
-in the three dimensions, every block and every biome is the game's.
+buildings): every one of the 54 density functions is the game's to the last bit, and in 2,052 chunks of the overworld that go through
+every biome of it (two seeds), 270 of the Nether and the End, and 576 made on the card, every block and every biome is the game's.
+
+Ores, dirt, gravel, granite and the like, 61 of the game's 239 decorations: in 477 chunks that go through every biome of the overworld
+and 216 of the Nether, all 2.7 million blocks they add are the game's. What a decoration does near the edge of a chunk depends on which
+chunk the game decorates first, which changes from one run of the game to the next; both sides are given the same order here.
 
 Covered: walking, sprinting, sneaking, jumping, stepping up, crawling, swimming, lava, fall damage, freezing, and slabs, stairs and their corners, snow, ice,
 slime, honey, soul sand, mud, beds, powder snow, cobwebs, berries, ladders, vines, fences, gates, walls, panes, doors, trapdoors, bamboo, cactus,
@@ -63,6 +70,7 @@ status effects, armor, the enchantments of armor, and elytra.
 - [ ] combat, projectiles, explosions, the dragon
 - [ ] the limits of the world: top, bottom, the void
 - [x] the same seed gives the same ground: terrain, biomes, caves, in the overworld, the Nether and the End
-- [ ] the same seed gives the same ores, trees, plants, dungeons, geodes, snow and ice
+- [x] the same seed gives the same ores
+- [ ] the same seed gives the same trees, plants, dungeons, geodes, snow and ice (178 decorations left)
 - [ ] the same seed gives the same mineshafts, villages and other structures
 - [ ] the simulator's own worlds made with this generator (they still use the old one)
