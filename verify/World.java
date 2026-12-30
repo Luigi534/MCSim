@@ -29,6 +29,7 @@ import net.minecraft.world.level.storage.*;
 
 /** Worlds the real server makes from a seed. Works through a text file of jobs, one a line, all for the seed of its first line:
  *  seed S structures(true|false)
+ *  placement OUT X0 Z0 NX NZ               the chunks of the box where each structure set may start a structure
  *  tables OUT                              the biome search trees, flat
  *  density OUT DIM POINTS NAMES...         the density functions NAMES at the int triples of the file POINTS
  *  features OUT                            the decorations of each dimension, step by step, in the game's order
@@ -127,7 +128,17 @@ public class World {
         MinecraftServer server = server(Long.parseLong(first[1]), Boolean.parseBoolean(first[2]));
         for (String line : jobs.subList(1, jobs.size())) {
             String[] j = line.split(" ");
-            if (j[0].equals("tables")) {
+            if (j[0].equals("placement")) {
+                int x0 = Integer.parseInt(j[2]), z0 = Integer.parseInt(j[3]), nx = Integer.parseInt(j[4]), nz = Integer.parseInt(j[5]);
+                var state = level(server, "overworld").getChunkSource().getGeneratorState();
+                state.ensureStructuresGenerated();
+                var sets = server.overworld().registryAccess().lookupOrThrow(Registries.STRUCTURE_SET);
+                List<String> out = new ArrayList<>();
+                for (var set : sets.listElements().toList())
+                    for (int cz = z0; cz < z0 + nz; cz++) for (int cx = x0; cx < x0 + nx; cx++)
+                        if (set.value().placement().isStructureChunk(state, cx, cz)) out.add(set.key().identifier().getPath() + " " + cx + " " + cz);
+                Files.write(Path.of(j[1]), out);
+            } else if (j[0].equals("tables")) {
                 List<String> all = new ArrayList<>();
                 for (String dim : new String[]{"overworld", "the_nether"}) {
                     Object list = ((com.mojang.datafixers.util.Either<?, ?>) get(level(server, dim).getChunkSource().getGenerator().getBiomeSource(), "parameters")).map(l -> l, r -> ((MultiNoiseBiomeSourceParameterList) ((Holder<?>) r).value()).parameters());

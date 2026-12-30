@@ -1,4 +1,5 @@
 // World generation on the processor, for the verifier: densities at given points, whole chunks
+#include "mccuda/structure_placement.hpp"
 #include "mccuda/features.hpp"
 #include <algorithm>
 #include <atomic>
@@ -70,6 +71,14 @@ __declspec(dllexport) void world_terrain(long long seed, int dim, int x0, int z0
             for (int y = 0; y < d.height; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                 biomes[i * size + (y * 16 + z) * 16 + x] = static_cast<unsigned char>(block_biome(st, *w, cx * 16 + x, d.low + y, cz * 16 + z));
         }
+    });
+}
+
+__declspec(dllexport) const char* world_set_name(int set) { return set < STRUCTURE_SETS ? structure_grid(set).name : nullptr; }
+// out: one byte a chunk, [z][x], 1 where the set may start a structure
+__declspec(dllexport) void world_structure_chunks(long long seed, int set, int x0, int z0, int nx, int nz, unsigned char* out) {
+    share(nz, [&](auto next) {
+        for (int k; (k = next()) >= 0;) for (int i = 0; i < nx; i++) out[k * nx + i] = structure_chunk(set, seed, x0 + i, z0 + k);
     });
 }
 
