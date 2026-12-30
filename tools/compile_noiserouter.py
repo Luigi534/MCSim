@@ -1,12 +1,12 @@
-"""Official Minecraft 26.3 NoiseRouter JSON-DAG -> Native CUDA C++ Compiler.
+"""Official Minecraft 26.4.1 NoiseRouter JSON-DAG -> Native CUDA C++ Compiler.
 
 Reads `data/minecraft/worldgen/noise_settings/{overworld,nether,end}.json`,
 `data/minecraft/worldgen/density_function/**/*.json`, and
-`data/minecraft/worldgen/noise/**/*.json` directly from the user's local `26.3.jar`,
-and compiles the entire Mojang 26.3 NoiseRouter DAG (including CubicSplines,
+`data/minecraft/worldgen/noise/**/*.json` directly from the user's local `26.4.1.jar`,
+and compiles the entire Mojang 26.4.1 NoiseRouter DAG (including CubicSplines,
 NormalNoise, BlendedNoise, ShiftA/ShiftB, RangeChoice, IntervalSelect, Gradient,
 Interpolated 4x8x4 cells, and EndIslandFunction) into a self-contained
-`__host__ __device__` CUDA header: `include/mccuda/generated/noiserouter_263.hpp`.
+`__host__ __device__` CUDA header: `include/mccuda/generated/noiserouter.hpp`.
 """
 
 from __future__ import annotations
@@ -18,9 +18,11 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_JAR = Path(os.path.expandvars(r"%APPDATA%\.minecraft\versions\26.3\26.3.jar"))
-OUT_HPP = ROOT / "include" / "mccuda" / "generated" / "noiserouter_263.hpp"
+DEFAULT_JAR = Path(os.environ.get("MCSIM_JAR") or os.path.expandvars(r"%APPDATA%\.minecraft\versions\26.4.1\26.4.1.jar"))
+OUT_HPP = ROOT / "include" / "mccuda" / "generated" / "noiserouter.hpp"
 
 
 def _strip_ns(s: str) -> str:
@@ -78,6 +80,8 @@ class NoiseRouterCompiler:
         self.helper_decls: list[str] = []
         self.helper_defs: list[str] = []
         self.fn_counter = 0
+        self.cells: list[tuple[str, str, int, int, int]] = []  # every upscale: dimension, function at the corners, cell sizes
+        self.upscales: dict[str, str] = {}
         # Flat data-driven CubicSpline tables (zero recursion, tiny PTX, 100x faster compile!)
         self.spline_nodes: list[tuple[int, int, int]] = []  # (coord_id, num_pts, start_pt)
         self.spline_pts: list[tuple[float, float, float, int]] = []  # (loc, val, deriv, child_node)
@@ -136,7 +140,7 @@ class NoiseRouterCompiler:
         # Ensure all 4 coordinate functions exist
         for ref in self.spline_coord_map:
             self._ensure_named_df(dim, ref)
-        return f"_eval_ow_spline(st, {root_idx}, {x_var}, {y_var}, {z_var})"
+        return f"_eval_ow_spline(st, cc, {root_idx}, {x_var}, {y_var}, {z_var})"
 
     def _ensure_named_df(self, dim: str, ref: str) -> str:
         key = _strip_ns(ref)
@@ -144,11 +148,11 @@ class NoiseRouterCompiler:
         if fn in self.emitted_named:
             return fn
         self.emitted_named.add(fn)
-        self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
+        self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
         node = self.df_defs[key]
         body_expr = self._compile_node(dim, node, "x", "y", "z")
         self.helper_defs.append(
-            f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
+            f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n"
             f"    return {body_expr};\n"
             f"}}"
         )
@@ -159,7 +163,7 @@ class NoiseRouterCompiler:
             return _f32(float(node))
         if isinstance(node, str):
             fn = self._ensure_named_df(dim, node)
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
         t = node["type"]
         dp = self._dim_struct_prefix(dim)
@@ -178,6 +182,8 @@ class NoiseRouterCompiler:
         if t == "minecraft:mul":
             return f"({self._compile_node(dim, node['left'], xv, yv, zv)} * {self._compile_node(dim, node['right'], xv, yv, zv)})"
         if t == "minecraft:div":
+            if isinstance(node["right"], (int, float)):
+                return f"({self._compile_node(dim, node['left'], xv, yv, zv)} * {_f32(np.float32(1) / np.float32(node['right']))})"
             return f"({self._compile_node(dim, node['left'], xv, yv, zv)} / {self._compile_node(dim, node['right'], xv, yv, zv)})"
         if t == "minecraft:min":
             return f"fminf({self._compile_node(dim, node['left'], xv, yv, zv)}, {self._compile_node(dim, node['right'], xv, yv, zv)})"
@@ -191,27 +197,27 @@ class NoiseRouterCompiler:
         if t == "minecraft:square":
             fn = self._fresh_fn(f"{dp}_sq")
             ex = self._compile_node(dim, node["input"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
-            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{ float v = {ex}; return v * v; }}")
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
+            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{ float v = {ex}; return v * v; }}")
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
         if t == "minecraft:cube":
             fn = self._fresh_fn(f"{dp}_cu")
             ex = self._compile_node(dim, node["input"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
-            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{ float v = {ex}; return v * v * v; }}")
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
+            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{ float v = {ex}; return v * v * v; }}")
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
         if t == "minecraft:half_negative":
             fn = self._fresh_fn(f"{dp}_hn")
             ex = self._compile_node(dim, node["input"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
-            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{ float v = {ex}; return v > 0.0f ? v : v * 0.5f; }}")
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
+            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{ float v = {ex}; return v > 0.0f ? v : v * 0.5f; }}")
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
         if t == "minecraft:quarter_negative":
             fn = self._fresh_fn(f"{dp}_qn")
             ex = self._compile_node(dim, node["input"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
-            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{ float v = {ex}; return v > 0.0f ? v : v * 0.25f; }}")
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
+            self.helper_defs.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{ float v = {ex}; return v > 0.0f ? v : v * 0.25f; }}")
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
         if t == "minecraft:squeeze":
             return f"df_squeeze({self._compile_node(dim, node['input'], xv, yv, zv)})"
         if t == "minecraft:clamp":
@@ -222,17 +228,17 @@ class NoiseRouterCompiler:
             a = self._compile_node(dim, node["alpha"], "x", "y", "z")
             f1 = self._compile_node(dim, node["first"], "x", "y", "z")
             f2 = self._compile_node(dim, node["second"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
             self.helper_defs.append(
-                f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
+                f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n"
                 f"    float a = {a};\n"
-                f"    if (a <= 0.0f) return {f1};\n"
-                f"    if (a >= 1.0f) return {f2};\n"
+                f"    if (a == 0.0f) return {f1};\n"
+                f"    if (a == 1.0f) return {f2};\n"
                 f"    float v1 = {f1}, v2 = {f2};\n"
                 f"    return v1 + a * (v2 - v1);\n"
                 f"}}"
             )
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
         if t == "minecraft:range_choice":
             fn = self._fresh_fn(f"{dp}_rc")
@@ -241,14 +247,14 @@ class NoiseRouterCompiler:
             out_r = self._compile_node(dim, node["when_out_of_range"], "x", "y", "z")
             lo = _f32(node["min_inclusive"])
             hi = _f32(node["max_exclusive"])
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
             self.helper_defs.append(
-                f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
+                f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n"
                 f"    float v = {inp};\n"
                 f"    return (v >= {lo} && v < {hi}) ? ({in_r}) : ({out_r});\n"
                 f"}}"
             )
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
         if t == "minecraft:interval_select":
             fn = self._fresh_fn(f"{dp}_isel")
@@ -256,21 +262,23 @@ class NoiseRouterCompiler:
             thrs = node["thresholds"]
             funcs = [self._compile_node(dim, f, "x", "y", "z") for f in node["functions"]]
             lines = [
-                f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{",
+                f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{",
                 f"    float v = {inp};",
             ]
             for i, thr in enumerate(thrs):
                 lines.append(f"    if (v < {_f32(thr)}) return {funcs[i]};")
             lines.append(f"    return {funcs[-1]};")
             lines.append("}")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
             self.helper_defs.append("\n".join(lines))
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
         if t == "minecraft:gradient":
             ax = node["axis"]
             cv = {"x": xv, "y": yv, "z": zv}[ax]
-            return f"df_gradient({cv}, {int(node['from_coordinate'])}, {int(node['to_coordinate'])}, {_f32(node['from_value'])}, {_f32(node['to_value'])})"
+            lo, hi = int(node["from_coordinate"]), int(node["to_coordinate"])
+            f0, f1 = np.float32(node["from_value"]), np.float32(node["to_value"])
+            return f"df_gradient({cv}, {lo}, {min(lo, hi)}, {max(lo, hi)}, {_f32(f0)}, {_f32((f1 - f0) / np.float32(hi - lo))})"
 
         if t == "minecraft:slice":
             ax = node["axis"]
@@ -328,47 +336,29 @@ class NoiseRouterCompiler:
         if t == "minecraft:end_outer_islands":
             return f"st.end_islands.sample({xv}, {zv})"
 
-        if t == "minecraft:interpolated":
-            cxz = int(node["cell_size_xz"])
-            cy = int(node["cell_size_y"])
-            fn_in = self._fresh_fn(f"{dp}_pre_interp")
+        if t == "minecraft:upscale":
+            key = dim + json.dumps(node, sort_keys=True)
+            if key in self.upscales:
+                return f"{self.upscales[key]}(st, cc, {xv}, {yv}, {zv})"
+            sizes = [int(node[a]["cell_size"]) for a in "xyz"]
+            for a in "xyz":
+                if node[a]["mode"] != "interpolate_linear":
+                    raise ValueError(f"upscale mode {node[a]['mode']}")
+            fn_in = self._fresh_fn(f"{dp}_cell")
             ex_in = self._compile_node(dim, node["input"], "x", "y", "z")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn_in}(const NoiseRouter263State& st, int x, int y, int z);")
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn_in}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
+            self.helper_defs.append(f"MCCUDA_HD_FN float {fn_in}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n    return {ex_in};\n}}")
+            index = len(self.cells)
+            self.cells.append((dp, fn_in, *sizes))
+            fn = f"_{dp}_up_{index}"
+            self.upscales[key] = fn
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
             self.helper_defs.append(
-                f"MCCUDA_HD_FN float {fn_in}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
-                f"    return {ex_in};\n"
+                f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n"
+                f"    return cc.upscale<{sizes[0]}, {sizes[1]}, {sizes[2]}>(cc.grid[{index}], x, y, z, [&](int cx, int cy, int cz) {{ return {fn_in}(st, cc, cx, cy, cz); }});\n"
                 f"}}"
             )
-            fn = self._fresh_fn(f"{dp}_interp")
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
-            self.helper_defs.append(
-                f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
-                f"    int rx = ((x % {cxz}) + {cxz}) % {cxz};\n"
-                f"    int ry = ((y % {cy}) + {cy}) % {cy};\n"
-                f"    int rz = ((z % {cxz}) + {cxz}) % {cxz};\n"
-                f"    if (rx == 0 && ry == 0 && rz == 0) return {fn_in}(st, x, y, z);\n"
-                f"    int x0 = x - rx, y0 = y - ry, z0 = z - rz;\n"
-                f"    float fx = static_cast<float>(rx) * {_f32(1.0 / cxz)};\n"
-                f"    float fy = static_cast<float>(ry) * {_f32(1.0 / cy)};\n"
-                f"    float fz = static_cast<float>(rz) * {_f32(1.0 / cxz)};\n"
-                f"    float c000 = {fn_in}(st, x0,         y0,      z0);\n"
-                f"    float c100 = {fn_in}(st, x0 + {cxz}, y0,      z0);\n"
-                f"    float c010 = {fn_in}(st, x0,         y0 + {cy}, z0);\n"
-                f"    float c110 = {fn_in}(st, x0 + {cxz}, y0 + {cy}, z0);\n"
-                f"    float c001 = {fn_in}(st, x0,         y0,      z0 + {cxz});\n"
-                f"    float c101 = {fn_in}(st, x0 + {cxz}, y0,      z0 + {cxz});\n"
-                f"    float c011 = {fn_in}(st, x0,         y0 + {cy}, z0 + {cxz});\n"
-                f"    float c111 = {fn_in}(st, x0 + {cxz}, y0 + {cy}, z0 + {cxz});\n"
-                f"    float x00 = c000 + fx * (c100 - c000);\n"
-                f"    float x10 = c010 + fx * (c110 - c010);\n"
-                f"    float x01 = c001 + fx * (c101 - c001);\n"
-                f"    float x11 = c011 + fx * (c111 - c011);\n"
-                f"    float y0v = x00 + fy * (x10 - x00);\n"
-                f"    float y1v = x01 + fy * (x11 - x01);\n"
-                f"    return y0v + fz * (y1v - y0v);\n"
-                f"}}"
-            )
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
         if t == "minecraft:find_top_surface":
             fn = self._fresh_fn(f"{dp}_topsurf")
@@ -376,10 +366,10 @@ class NoiseRouterCompiler:
             ub = self._compile_node(dim, node["upper_bound"], "x", "0", "z")
             lb = int(node["lower_bound"])
             ch = int(node["cell_height"])
-            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z);")
+            self.helper_decls.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z);")
             self.helper_defs.append(
-                f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{\n"
-                f"    int top = (static_cast<int>(floorf({ub})) / {ch}) * {ch};\n"
+                f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{\n"
+                f"    int top = static_cast<int>(floorf({ub} / {ch}.0f)) * {ch};\n"
                 f"    if (top <= {lb}) return static_cast<float>({lb});\n"
                 f"    for (int yy = top; yy >= {lb}; yy -= {ch}) {{\n"
                 f"        if ({dens} > 0.0f) return static_cast<float>(yy);\n"
@@ -387,38 +377,35 @@ class NoiseRouterCompiler:
                 f"    return static_cast<float>({lb});\n"
                 f"}}"
             )
-            return f"{fn}(st, {xv}, {yv}, {zv})"
+            return f"{fn}(st, cc, {xv}, {yv}, {zv})"
 
-        raise ValueError(f"Unsupported MC 26.3 density_function type: {t}")
+        raise ValueError(f"Unsupported MC 26.4.1 density_function type: {t}")
 
     def compile_all(self, out_path: Path = OUT_HPP) -> None:
         entrypoints: list[tuple[str, str, str]] = []
-        # Compile all 3 dimensions' router outputs!
-        ow_r = self.settings["overworld"]["noise_router"]
-        for key in ("continents", "erosion", "ridges", "temperature", "vegetation", "depth", "final_density"):
-            ex = self._compile_node("overworld", ow_r[key], "x", "y", "z")
-            entrypoints.append((f"nr263_ow_{key}", ex, "overworld"))
-
-        ne_r = self.settings["nether"]["noise_router"]
-        for key in ("temperature", "vegetation", "final_density"):
-            ex = self._compile_node("nether", ne_r[key], "x", "y", "z")
-            entrypoints.append((f"nr263_ne_{key}", ex, "nether"))
-
-        en_r = self.settings["end"]["noise_router"]
-        for key in ("erosion", "final_density"):
-            ex = self._compile_node("end", en_r[key], "x", "y", "z")
-            entrypoints.append((f"nr263_en_{key}", ex, "end"))
+        # Everything the terrain of a dimension asks for: router, aquifers, ore veins
+        for dim in ("overworld", "nether", "end"):
+            wanted = {k: v for k, v in self.settings[dim]["noise_router"].items()}
+            if dim == "overworld":
+                wanted.update({f"aquifer_{k}": v for k, v in self.settings[dim]["aquifers"].items()})
+                wanted.update({k.replace("/", "_"): f"minecraft:{k}" for k in sorted(self.df_defs) if k.startswith(("overworld/", "shift_"))})
+            for key, node in wanted.items():
+                name = node if isinstance(node, str) else f"router.{key}" if not key.startswith("aquifer_") else f"aquifer.{key[8:]}"
+                entrypoints.append((f"nr_{self._dim_struct_prefix(dim)}_{_c_ident(key)}", self._compile_node(dim, node, "x", "y", "z"), f"{dim} {name}"))
 
         # Emit header!
         out: list[str] = [
             "#pragma once",
-            "// AUTO-GENERATED BY tools/compile_noiserouter.py FROM OFFICIAL MINECRAFT 26.3 JAR!",
-            "// Native CUDA 12.8 __host__ __device__ Port of Mojang's 26.3 NoiseRouter (Overworld + Nether + End).",
+            "// AUTO-GENERATED BY tools/compile_noiserouter.py FROM OFFICIAL MINECRAFT 26.4.1 JAR!",
+            "// Native CUDA 12.8 __host__ __device__ Port of Mojang's 26.4.1 NoiseRouter (Overworld + Nether + End).",
             '#include "mccuda/noise_primitives.hpp"',
             "",
             "namespace mccuda {",
             "",
-            "struct NoiseRouter263State {",
+            f"constexpr int NR_NUM_CELL_GRIDS = {max(1, len(self.cells))};",
+            "using CellCache = CellGrids<NR_NUM_CELL_GRIDS>;",
+            "",
+            "struct NoiseRouterState {",
             f"    static constexpr int OW_NUM_NOISES  = {max(1, len(self.dim_noises['overworld']))};",
             f"    static constexpr int OW_NUM_BLENDED = {max(1, len(self.dim_blended['overworld']))};",
             f"    static constexpr int NE_NUM_NOISES  = {max(1, len(self.dim_noises['nether']))};",
@@ -439,8 +426,8 @@ class NoiseRouterCompiler:
             "",
         ]
 
-        # Emit nr263_init(NoiseRouter263State& st, int64_t world_seed) (host-side, <0.5ms, zero PTX bloat!)
-        out.append("inline void nr263_init(NoiseRouter263State& st, int64_t world_seed) {")
+        # Emit nr_init(NoiseRouterState& st, int64_t world_seed) (host-side, <0.5ms, zero PTX bloat!)
+        out.append("inline void nr_init(NoiseRouterState& st, int64_t world_seed) {")
         # Overworld uses XoroshiroRandomSource
         out.append("    // --- Overworld (XoroshiroRandomSource) ---")
         out.append("    Xoroshiro128PP ow_root = Xoroshiro128PP::from_seed(static_cast<uint64_t>(world_seed));")
@@ -519,19 +506,19 @@ class NoiseRouterCompiler:
         out.append("}")
         out.append("")
 
-        out.append("// Forward declarations of compiled MC 26.3 density functions")
+        out.append("// Forward declarations of compiled MC 26.4.1 density functions")
         out.extend(self.helper_decls)
-        out.append("MCCUDA_HD_FN float _eval_ow_spline(const NoiseRouter263State& st, int root_id, int x, int y, int z);")
+        out.append("MCCUDA_HD_FN float _eval_ow_spline(const NoiseRouterState& st, const CellCache& cc, int root_id, int x, int y, int z);")
         out.append("")
-        out.append("// Compiled MC 26.3 density function definitions")
+        out.append("// Compiled MC 26.4.1 density function definitions")
         out.extend(self.helper_defs)
         out.append(
-            "MCCUDA_HD_FN float _eval_ow_spline(const NoiseRouter263State& st, int root_id, int x, int y, int z) {\n"
+            "MCCUDA_HD_FN float _eval_ow_spline(const NoiseRouterState& st, const CellCache& cc, int root_id, int x, int y, int z) {\n"
             "    float coords[4] = {\n"
-            "        _df_ow_overworld_continents(st, x, y, z),\n"
-            "        _df_ow_overworld_erosion(st, x, y, z),\n"
-            "        _df_ow_overworld_ridges(st, x, y, z),\n"
-            "        _df_ow_overworld_ridges_folded(st, x, y, z)\n"
+            "        _df_ow_overworld_continents(st, cc, x, y, z),\n"
+            "        _df_ow_overworld_erosion(st, cc, x, y, z),\n"
+            "        _df_ow_overworld_ridges(st, cc, x, y, z),\n"
+            "        _df_ow_overworld_ridges_folded(st, cc, x, y, z)\n"
             "    };\n"
             "    return eval_nr_spline(root_id, coords, st.spline_nodes, st.spline_pts);\n"
             "}"
@@ -539,14 +526,42 @@ class NoiseRouterCompiler:
         out.append("")
         out.append("// Public NoiseRouter entrypoints (Overworld + Nether + The End)")
         for fn, ex, _ in entrypoints:
-            out.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouter263State& st, int x, int y, int z) {{ return {ex}; }}")
+            out.append(f"MCCUDA_HD_FN float {fn}(const NoiseRouterState& st, const CellCache& cc, int x, int y, int z) {{ return {ex}; }}")
+        out.append("")
+        g = self.df_defs["overworld/depth"]
+        if g["type"] != "minecraft:add" or g["left"]["type"] != "minecraft:gradient" or g["right"] != "minecraft:overworld/offset":
+            raise ValueError("overworld/depth is not a gradient plus the offset any more")
+        out.append(f"MCCUDA_HD float nr_ow_depth_from(int y, float offset) {{ return {self._compile_node('overworld', g['left'], '0', 'y', '0')} + offset; }}  // depth, its offset known")
+        out.append("")
+        out.append("// The same by number, for the verifier: dimension and name in the game")
+        out.append("inline const char* nr_name(int i) {")
+        out.append("    static const char* const names[] = {" + ", ".join(f'"{name}"' for _, _, name in entrypoints) + "};")
+        out.append(f"    return i < {len(entrypoints)} ? names[i] : nullptr;")
+        out.append("}")
+        out.append("MCCUDA_HD_FN float nr_sample(const NoiseRouterState& st, const CellCache& cc, int i, int x, int y, int z) {")
+        out.append("    switch (i) {")
+        out.extend(f"        case {i}: return {fn}(st, cc, x, y, z);" for i, (fn, _, _n) in enumerate(entrypoints))
+        out.append("        default: return 0.0f;")
+        out.append("    }")
+        out.append("}")
+        out.append("")
+        out.append("// Every interpolated function: its dimension (0 Overworld, 1 Nether, 2 End), the size of its cells, its value at their corners")
+        rows = ", ".join(f"{{{['ow', 'ne', 'en'].index(dp)}, {cx}, {cy}, {cz}}}" for dp, _, cx, cy, cz in self.cells)
+        out.append("struct NrCell { int dim, x, y, z; };")
+        out.append(f"MCCUDA_HD NrCell nr_cell(int i) {{ constexpr NrCell c[] = {{{rows}}}; return c[i]; }}")
+        out.append("MCCUDA_HD_FN float nr_corner(const NoiseRouterState& st, const CellCache& cc, int i, int x, int y, int z) {")
+        out.append("    switch (i) {")
+        out.extend(f"        case {i}: return {fn}(st, cc, x, y, z);" for i, (_, fn, *_s) in enumerate(self.cells))
+        out.append("        default: return 0.0f;")
+        out.append("    }")
+        out.append("}")
         out.append("")
         out.append("} // namespace mccuda")
         out.append("")
 
         out_path.write_text("\n".join(out), encoding="utf-8")
         print(
-            f"Compiled MC 26.3 NoiseRouter -> {out_path}\n"
+            f"Compiled MC 26.4.1 NoiseRouter -> {out_path}\n"
             f"  Overworld: {len(self.dim_noises['overworld'])} NormalNoises, {len(self.dim_blended['overworld'])} BlendedNoises\n"
             f"  Nether:    {len(self.dim_noises['nether'])} NormalNoises, {len(self.dim_blended['nether'])} BlendedNoises\n"
             f"  The End:   {len(self.dim_noises['end'])} NormalNoises, {len(self.dim_blended['end'])} BlendedNoises\n"
@@ -555,4 +570,4 @@ class NoiseRouterCompiler:
 
 
 if __name__ == "__main__":
-    NoiseRouterCompiler().compile_all()
+    raise SystemExit("run verify/update_worldgen.py")

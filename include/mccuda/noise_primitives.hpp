@@ -7,7 +7,7 @@
 namespace mccuda {
 
 // ============================================================================
-// Exact Minecraft 26.3 LegacyRandomSource (48-bit Java LCG) & MD5 Hash Seeding
+// Exact Minecraft 26.4.1 LegacyRandomSource (48-bit Java LCG) & MD5 Hash Seeding
 // ============================================================================
 
 struct LegacyRandomSource {
@@ -39,7 +39,7 @@ struct LegacyRandomSource {
         do {
             bits = static_cast<int32_t>(next_bits(31));
             val = bits % bound;
-        } while (bits - val + (bound - 1) < 0);
+        } while (static_cast<int32_t>(static_cast<uint32_t>(bits - val) + static_cast<uint32_t>(bound - 1)) < 0);
         return val;
     }
 
@@ -60,7 +60,7 @@ struct LegacyRandomSource {
     }
 };
 
-// RFC 1321 MD5 for exact MC 26.3 RandomSupport.seedFromHashOf(String)
+// RFC 1321 MD5 for exact MC 26.4.1 RandomSupport.seedFromHashOf(String)
 namespace detail {
 
 MCCUDA_HD uint32_t md5_rotl(uint32_t x, uint32_t c) {
@@ -213,7 +213,7 @@ MCCUDA_HD void init_perlin_from_rng(MojangPerlinNoise& p, RNG& rng, double offse
 }
 
 // ============================================================================
-// Exact Minecraft 26.3 SmearedPerlinNoise (used by BlendedNoise / old_blended_noise)
+// Exact Minecraft 26.4.1 SmearedPerlinNoise (used by BlendedNoise / old_blended_noise)
 // ============================================================================
 
 struct MojangSmearedPerlin {
@@ -273,11 +273,11 @@ struct MojangSmearedPerlin {
 };
 
 // ============================================================================
-// Exact Minecraft 26.3 NormalNoise (NoiseStack of paired PerlinNoise layers)
+// Exact Minecraft 26.4.1 NormalNoise (NoiseStack of paired PerlinNoise layers)
 // ============================================================================
 
 struct NormalNoiseState {
-    static constexpr int MAX_LAYERS = 20;
+    static constexpr int MAX_LAYERS = 32; // jagged has 16 octaves, two layers each
     MojangPerlinNoise layers[MAX_LAYERS];
     double freqs[MAX_LAYERS];
     float  amps[MAX_LAYERS];
@@ -301,13 +301,13 @@ struct NormalNoiseState {
                    (pow(0.5, static_cast<double>(-octave_count)) - 1.0);
         }
 
-        int oct_idx[12];
-        double oct_freq[12];
-        double oct_amp[12];
+        int oct_idx[16];
+        double oct_freq[16];
+        double oct_amp[16];
         int n_oct = 0;
         double sum_abs_amp = 0.0;
         double sum_sq_dev = 0.0;
-        for (int i = 0; i < octave_count && n_oct < 10; ++i) {
+        for (int i = 0; i < octave_count && n_oct < 16; ++i) {
             double m = (num_mods == 0) ? 1.0 : mods[i];
             if (m != 0.0) {
                 double a = amp * m;
@@ -395,8 +395,8 @@ struct NormalNoiseState {
         for (int pass = 0; pass < 2; ++pass) {
             double pass_freq_mul = (pass == 0) ? 1.0 : INPUT_FACTOR;
             int neg_first = -base_octave;
-            MojangPerlinNoise tmp_octs[10];
-            bool present[10];
+            MojangPerlinNoise tmp_octs[16];
+            bool present[16];
             for (int i = 0; i < octave_count; ++i) present[i] = false;
 
             MojangPerlinNoise p0;
@@ -447,7 +447,7 @@ struct NormalNoiseState {
 };
 
 // ============================================================================
-// Exact Minecraft 26.3 BlendedNoise (minecraft:old_blended_noise)
+// Exact Minecraft 26.4.1 BlendedNoise (minecraft:old_blended_noise)
 // ============================================================================
 
 struct BlendedNoiseState {
@@ -520,7 +520,7 @@ struct BlendedNoiseState {
 };
 
 // ============================================================================
-// Exact Minecraft 26.3 SimplexNoise & EndIslandFunction (end_outer_islands)
+// Exact Minecraft 26.4.1 SimplexNoise & EndIslandFunction (end_outer_islands)
 // ============================================================================
 
 struct EndIslandState {
@@ -530,6 +530,10 @@ struct EndIslandState {
     MCCUDA_HD void init(int64_t world_seed) {
         LegacyRandomSource rng = LegacyRandomSource::from_seed(world_seed);
         rng.consume(17292);
+        shuffle(rng);
+    }
+
+    MCCUDA_HD void shuffle(LegacyRandomSource& rng) {
         // SimplexNoise(rng, zeroOffset=true) still consumes 3 nextDouble() calls in GradientNoise!
         (void)rng.next_double();
         (void)rng.next_double();
@@ -612,7 +616,7 @@ struct EndIslandState {
 };
 
 // ============================================================================
-// Exact Minecraft 26.3 DensityFunction Primitive Helpers & CubicSpline
+// Exact Minecraft 26.4.1 DensityFunction Primitive Helpers & CubicSpline
 // ============================================================================
 
 MCCUDA_HD float df_squeeze(float v) {
@@ -620,11 +624,54 @@ MCCUDA_HD float df_squeeze(float v) {
     return c * 0.5f - (c * c * c) / 24.0f;
 }
 
-MCCUDA_HD float df_gradient(int coord, int from_c, int to_c, float from_v, float to_v) {
-    float t = static_cast<float>(coord - from_c) / static_cast<float>(to_c - from_c);
-    t = clampf(t, 0.0f, 1.0f);
-    return from_v + t * (to_v - from_v);
+// from + (coordinate, kept between both ends, - from's) * the slope the game works out once in floats
+MCCUDA_HD float df_gradient(int coord, int from_c, int low, int high, float from_v, float slope) {
+    int c = coord < low ? low : coord > high ? high : coord;
+    return from_v + static_cast<float>(c - from_c) * slope;
 }
+
+MCCUDA_HD int floor_div(int a, int b) {
+    int q = a / b;
+    return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;
+}
+
+// Values of the interpolated functions at the corners of their cells, worked out ahead for one region (null: worked out when asked)
+struct CellGrid {
+    const float* values = nullptr;
+    int x0 = 0, y0 = 0, z0 = 0;      // first corner, in cells
+    int nx = 0, ny = 0, nz = 0;
+};
+
+template <int N>
+struct CellGrids {
+    CellGrid grid[N];
+
+    // Along x, then z, then y; a corner itself is taken as it is. The game works out a whole region (values known here) with steps
+    // along the last axis and a single block with two weights: not the same in the last bit, and now and then a block of ground.
+    template <int CX, int CY, int CZ, typename F>
+    MCCUDA_HD static float upscale(const CellGrid& g, int x, int y, int z, F&& at) {
+        int cx = floor_div(x, CX), cy = floor_div(y, CY), cz = floor_div(z, CZ);
+        int ix = x - cx * CX, iy = y - cy * CY, iz = z - cz * CZ;
+        auto corner = [&](int i, int j, int k) -> float {
+            int gx = i - g.x0, gy = j - g.y0, gz = k - g.z0;
+            if (g.values && gx >= 0 && gx < g.nx && gy >= 0 && gy < g.ny && gz >= 0 && gz < g.nz)
+                return g.values[(gy * g.nz + gz) * g.nx + gx];
+            return at(i * CX, j * CY, k * CZ);
+        };
+        auto mix = [](float a, float s0, float s1) -> float { return (1.0f - a) * s0 + a * s1; };
+        float ax = static_cast<float>(ix) / static_cast<float>(CX);
+        float ay = static_cast<float>(iy) / static_cast<float>(CY);
+        float az = static_cast<float>(iz) / static_cast<float>(CZ);
+        auto row = [&](int j, int k) -> float { return ix ? mix(ax, corner(cx, j, k), corner(cx + 1, j, k)) : corner(cx, j, k); };
+        auto step = [](float v0, float v1, int i, int size) -> float { return v0 + (v1 - v0) * (1.0f / static_cast<float>(size)) * static_cast<float>(i); };
+        auto slice = [&](int j) -> float {
+            if (!iz) return row(j, cz);
+            return CY == 1 && g.values ? step(row(j, cz), row(j, cz + 1), iz, CZ) : mix(az, row(j, cz), row(j, cz + 1));
+        };
+        if (!iy) return slice(cy);
+        return g.values ? step(slice(cy), slice(cy + 1), iy, CY) : mix(ay, slice(cy), slice(cy + 1));
+    }
+};
 
 MCCUDA_HD float df_cubic_spline(
     float x,
@@ -667,7 +714,7 @@ struct NrSplinePt {
     int16_t _pad;
 };
 
-// Iterative (zero-recursion!) exact MC 26.3 nested CubicSpline evaluator (max depth 5)
+// Iterative (zero-recursion!) exact MC 26.4.1 nested CubicSpline evaluator (max depth 5)
 MCCUDA_HD_FN float eval_nr_spline(
     int root_node,
     const float coords[4],

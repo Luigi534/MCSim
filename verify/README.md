@@ -16,6 +16,13 @@ game test server and drives a real `Player` through its real tick. Nothing of th
     python verify\flow.py --n 900          water and lava let loose in random worlds, every block after every one of 120 ticks
       --map            draw the place where a world parts
 
+    verify\build_world.bat                 build the world generation on the processor (about 10 s); with gpu, on the card
+    python verify\terrain.py --seed k      ground, water, caves and biomes of whole chunks, every block, in the three dimensions
+      --biomes         go to every biome
+      --at x,z         this place only (chunks)
+      --gpu            compare the card's build
+    python verify\density.py 3000 k        every density function of the game at random points, to the last bit
+
 `game.py` finds the game's jar and libraries, and needs a JDK 25 (set `MCSIM_JDK` if it is elsewhere, and `GRADLE_USER_HOME` if the gradle cache is not in `~/.gradle`).
 
 After a new version of the game, `python verify\update_registries.py` makes every table again from the game itself: blocks, items, entities, recipes,
@@ -35,6 +42,10 @@ Every kind of scene is at 100 % in position and health, except farmland: it is t
 Water and lava: 900 random worlds on the card (30 kinds: holes, steps, stairs, slabs, waterlogged blocks, fences, furniture, blocks that wash away,
 ice, water meeting lava), 108,000 ticks and 85,211 changed blocks: every block is the game's at every tick.
 
+The ground of a seed (stone, water, lava, caves, canyons, ore veins, surface, badlands, icebergs; the step before ores, trees and
+buildings), on the processor: every one of the 54 density functions is the game's to the last bit, and in 1,040 chunks of two seeds,
+in the three dimensions, every block and every biome is the game's.
+
 Covered: walking, sprinting, sneaking, jumping, stepping up, crawling, swimming, lava, fall damage, freezing, and slabs, stairs and their corners, snow, ice,
 slime, honey, soul sand, mud, beds, powder snow, cobwebs, berries, ladders, vines, fences, gates, walls, panes, doors, trapdoors, bamboo, cactus,
 magma, campfires, leaves, waterlogged blocks and furniture, and the blocks new in 26.4
@@ -51,4 +62,7 @@ status effects, armor, the enchantments of armor, and elytra.
 - [ ] mobs, every one of them, passive ones included: size, health, speed, where and when they spawn, what they do
 - [ ] combat, projectiles, explosions, the dragon
 - [ ] the limits of the world: top, bottom, the void
-- [ ] the same seed gives the same world: terrain, biomes, caves, ores, mineshafts, villages and the other structures, the Nether, the End
+- [x] the same seed gives the same ground: terrain, biomes, caves, in the overworld, the Nether and the End
+- [ ] the same seed gives the same ores, trees, plants, dungeons, geodes, snow and ice
+- [ ] the same seed gives the same mineshafts, villages and other structures
+- [ ] the simulator's own worlds made with this generator (they still use the old one)

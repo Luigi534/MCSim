@@ -1,0 +1,155 @@
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.*;
+import java.nio.file.*;
+import java.util.*;
+import com.mojang.serialization.Lifecycle;
+import net.minecraft.*;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestServer;
+import net.minecraft.resources.*;
+import net.minecraft.server.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.repository.*;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.util.Util;
+import net.minecraft.world.flag.*;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.biome.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.*;
+
+/** Worlds the real server makes from a seed. Works through a text file of jobs, one a line, all for the seed of its first line:
+ *  seed S structures(true|false)
+ *  tables OUT                              the biome search trees, flat
+ *  density OUT DIM POINTS NAMES...         the density functions NAMES at the int triples of the file POINTS
+ *  chunks OUT DIM STATUS X0 Z0 NX NZ       blocks (and biomes, block by block) of the chunks at a step of their making */
+public class World {
+    static MinecraftServer server(long seed, boolean structures) throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var access = LevelStorageSource.createDefault(Files.createTempDirectory(Path.of(System.getProperty("oracle.tmp")), "world")).validateAndCreateAccess("oracle");
+        PackRepository packs = ServerPacksSource.createPackRepository(access);
+        packs.reload();
+        WorldDataConfiguration config = new WorldDataConfiguration(new DataPackConfig(List.of("vanilla"), List.of()), FeatureFlags.DEFAULT_FLAGS);
+        LevelSettings settings = new LevelSettings("Oracle", GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT, true, config);
+        var init = new WorldLoader.InitConfig(new WorldLoader.PackConfig(packs, config, false, true), Commands.CommandSelection.DEDICATED, LevelBasedPermissionSet.OWNER);
+        WorldStem stem = Util.<WorldStem>blockUntilDone(executor -> WorldLoader.load(init, context -> {
+            Registry<LevelStem> none = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable()).freeze();
+            WorldDimensions dims = context.datapackWorldRegistries().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL).value().createWorldDimensions();
+            WorldDimensions.Complete all = dims.bake(none);
+            PrimaryLevelData data = new PrimaryLevelData(settings, all.specialWorldProperty(), all.lifecycle());
+            return new WorldLoader.DataLoadOutput<>(new LevelDataAndDimensions.WorldDataAndGenSettings(data, new WorldGenSettings(new WorldOptions(seed, structures, false), dims)), all.dimensionsRegistryAccess());
+        }, WorldStem::new, Util.backgroundExecutor(), executor)).get();
+        Constructor<?> c = GameTestServer.class.getDeclaredConstructors()[0];
+        c.setAccessible(true);
+        MinecraftServer s = (MinecraftServer) c.newInstance(Thread.currentThread(), access, packs, stem, Optional.empty(), false, 1);
+        Method m = MinecraftServer.class.getDeclaredMethod("initServer");
+        m.setAccessible(true);
+        if (!(boolean) m.invoke(s)) throw new IllegalStateException("no server");
+        return s;
+    }
+
+    static Object get(Object o, String field) throws Exception {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass())
+            try { Field f = c.getDeclaredField(field); f.setAccessible(true); return f.get(o); } catch (NoSuchFieldException e) { }
+        throw new NoSuchFieldException(field);
+    }
+
+    static int walk(Object node, List<String> out) throws Exception {
+        int at = out.size();
+        out.add(null);
+        StringBuilder s = new StringBuilder();
+        for (Climate.Parameter p : (Climate.Parameter[]) get(node, "parameterSpace")) s.append(p.min()).append(' ').append(p.max()).append(' ');
+        if (node.getClass().getSimpleName().equals("Leaf")) s.append(((Holder<?>) get(node, "value")).unwrapKey().get().identifier());
+        else for (Object child : (Object[]) get(node, "children")) walk(child, out);
+        out.set(at, out.size() + " " + s);
+        return at;
+    }
+
+    static ServerLevel level(MinecraftServer s, String dim) { return s.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(dim))); }
+
+    static void write(String file, ByteBuffer b) throws IOException { try (var f = new FileOutputStream(file)) { f.getChannel().write(b); } }
+
+    public static void main(String[] a) throws Exception {
+        List<String> jobs = Files.readAllLines(Path.of(a[0]));
+        String[] first = jobs.get(0).split(" ");
+        MinecraftServer server = server(Long.parseLong(first[1]), Boolean.parseBoolean(first[2]));
+        for (String line : jobs.subList(1, jobs.size())) {
+            String[] j = line.split(" ");
+            if (j[0].equals("tables")) {
+                List<String> all = new ArrayList<>();
+                for (String dim : new String[]{"overworld", "the_nether"}) {
+                    Object list = ((com.mojang.datafixers.util.Either<?, ?>) get(level(server, dim).getChunkSource().getGenerator().getBiomeSource(), "parameters")).map(l -> l, r -> ((MultiNoiseBiomeSourceParameterList) ((Holder<?>) r).value()).parameters());
+                    List<String> out = new ArrayList<>();
+                    walk(get(get(list, "index"), "root"), out);
+                    all.add(dim + " " + out.size());
+                    all.addAll(out);
+                }
+                Files.write(Path.of(j[1]), all);
+                List<String> kinds = new ArrayList<>();
+                var biomes = server.overworld().registryAccess().lookupOrThrow(Registries.BIOME);
+                biomes.forEach(b -> kinds.add(biomes.getKey(b).toString()));
+                Files.write(Path.of(j[1] + ".names"), kinds);
+            } else if (j[0].equals("density")) {
+                ServerLevel level = level(server, j[2]);
+                IntBuffer p = ByteBuffer.wrap(Files.readAllBytes(Path.of(j[3]))).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+                int n = p.capacity() / 3;
+                ByteBuffer out = ByteBuffer.allocate(n * 4 * (j.length - 4)).order(ByteOrder.LITTLE_ENDIAN);
+                NoiseRouter router = ((NoiseBasedChunkGenerator) level.getChunkSource().getGenerator()).generatorSettings().value().noiseRouter();
+                for (int k = 4; k < j.length; k++) {
+                    DensityFunction f = j[k].startsWith("router.") ? (DensityFunction) get(router, java.util.regex.Pattern.compile("_(.)").matcher(j[k].substring(7)).replaceAll(m -> m.group(1).toUpperCase()))
+                        : level.registryAccess().lookupOrThrow(Registries.DENSITY_FUNCTION).getValue(Identifier.parse(j[k]));
+                    for (int i = 0; i < n; i++) out.putFloat(level.getChunkSource().randomState().sampleBlockValueUncached(f, p.get(3 * i), p.get(3 * i + 1), p.get(3 * i + 2)));
+                }
+                write(j[1], out.flip());
+            } else if (j[0].equals("volume")) {      // volume OUT DIM CX CZ NAMES: a chunk at once, as its generator asks: [x][z][y]
+                ServerLevel level = level(server, j[2]);
+                var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
+                NoiseSettings shape = generator.generatorSettings().value().noiseSettings();
+                var volume = new net.minecraft.world.level.levelgen.densityfunction.DensityVolume(16, shape.height(), 16, Integer.parseInt(j[3]) * 16, shape.minY(), Integer.parseInt(j[4]) * 16);
+                ByteBuffer out = ByteBuffer.allocate(256 * shape.height() * 4 * (j.length - 5)).order(ByteOrder.LITTLE_ENDIAN);
+                RandomState state = level.getChunkSource().randomState();
+                for (int k = 5; k < j.length; k++) {
+                    DensityFunction f = level.registryAccess().lookupOrThrow(Registries.DENSITY_FUNCTION).getValue(Identifier.parse(j[k]));
+                    var context = net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().useBufferArena(state.acquireDensityBufferPool()).enableCaches().build();
+                    var buffer = state.samplersWithContext(context).get(f).sampleVolume(volume);
+                    for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < shape.height(); y++) out.putFloat(buffer.get(volume.indexUnchecked(x, y, z)));
+                }
+                write(j[1], out.flip());
+            } else if (j[0].equals("chunks")) {
+                ServerLevel level = level(server, j[2]);
+                int x0 = Integer.parseInt(j[4]), z0 = Integer.parseInt(j[5]), nx = Integer.parseInt(j[6]), nz = Integer.parseInt(j[7]), low = level.getMinY(), high = level.getHeight();
+                ChunkStatus status = ChunkStatus.byName(j[3]);
+                ByteBuffer out = ByteBuffer.allocate(nx * nz * 256 * high * 3).order(ByteOrder.LITTLE_ENDIAN);
+                Map<BlockState, Integer> known = new IdentityHashMap<>();
+                List<String> names = new ArrayList<>();
+                var biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
+                BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+                for (int cz = 0; cz < nz; cz++) for (int cx = 0; cx < nx; cx++) {
+                    ChunkAccess c = level.getChunkSource().getChunk(x0 + cx, z0 + cz, status, true);
+                    boolean late = c.getPersistedStatus().isAfter(status);     // around the spawn everything is made at once
+                    for (int y = low; y < low + high; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                        out.putShort(late ? -1 : (short) (int) known.computeIfAbsent(c.getBlockState(p.set(x, y, z)), s -> { names.add(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s)); return names.size() - 1; }));
+                    for (int y = low; y < low + high; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) out.put((byte) biomes.getId(c.getBiome(x, y, z).value()));
+                }
+                write(j[1], out.flip());
+                List<String> kinds = new ArrayList<>();
+                biomes.forEach(b -> kinds.add(biomes.getKey(b).toString()));
+                Files.write(Path.of(j[1] + ".names"), names);
+                Files.write(Path.of(j[1] + ".biomes"), kinds);
+            }
+            System.err.println("done " + line);
+        }
+        System.err.flush();
+        Runtime.getRuntime().halt(0);
+    }
+}
