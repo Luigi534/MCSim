@@ -27,10 +27,10 @@ MCCUDA_HD int table_boxes(uint16_t id, uint8_t meta, AABB* o) {
         } break;
     case 265: case 308: case 711: case 712: case 713: case 714: case 715: case 716: case 717: case 718: case 719: case 720: case 999: case 1000: case 1190: case 1191: case 1192: case 1193: case 1194: case 1195: case 1196: case 1197:
         switch (meta) {
-            case 0: case 7: case 8: case 13: default: box(0.8125f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f); break;
-            case 1: case 4: case 11: case 12: box(0.0f, 0.0f, 0.8125f, 1.0f, 1.0f, 1.0f); break;
-            case 2: case 5: case 10: case 15: box(0.0f, 0.0f, 0.0f, 0.1875f, 1.0f, 1.0f); break;
-            case 3: case 6: case 9: case 14: box(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.1875f); break;
+            case 0: case 7: case 8: case 13: case 16: case 23: case 24: case 29: default: box(0.8125f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f); break;
+            case 1: case 4: case 11: case 12: case 17: case 20: case 27: case 28: box(0.0f, 0.0f, 0.8125f, 1.0f, 1.0f, 1.0f); break;
+            case 2: case 5: case 10: case 15: case 18: case 21: case 26: case 31: box(0.0f, 0.0f, 0.0f, 0.1875f, 1.0f, 1.0f); break;
+            case 3: case 6: case 9: case 14: case 19: case 22: case 25: case 30: box(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.1875f); break;
         } break;
     case 266:
         switch (meta) {
@@ -56,12 +56,12 @@ MCCUDA_HD int table_boxes(uint16_t id, uint8_t meta, AABB* o) {
         } break;
     case 369: case 370: case 371: case 372: case 373: case 374: case 375: case 376: case 377: case 378: case 379: case 584: case 991: case 992: case 1198: case 1199: case 1200: case 1201: case 1202: case 1203: case 1204: case 1205:
         switch (meta) {
-            case 0: case 4: case 8: case 12: default: box(0.0f, 0.0f, 0.0f, 1.0f, 0.1875f, 1.0f); break;
-            case 1: case 3: box(0.0f, 0.0f, 0.0f, 0.1875f, 1.0f, 1.0f); break;
-            case 2: case 6: case 10: case 14: box(0.0f, 0.8125f, 0.0f, 1.0f, 1.0f, 1.0f); break;
-            case 5: case 7: box(0.8125f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f); break;
-            case 9: case 11: box(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.1875f); break;
-            case 13: case 15: box(0.0f, 0.0f, 0.8125f, 1.0f, 1.0f, 1.0f); break;
+            case 0: case 4: case 8: case 12: case 16: case 20: case 24: case 28: default: box(0.0f, 0.0f, 0.0f, 1.0f, 0.1875f, 1.0f); break;
+            case 1: case 3: case 17: case 19: box(0.0f, 0.0f, 0.0f, 0.1875f, 1.0f, 1.0f); break;
+            case 2: case 6: case 10: case 14: case 18: case 22: case 26: case 30: box(0.0f, 0.8125f, 0.0f, 1.0f, 1.0f, 1.0f); break;
+            case 5: case 7: case 21: case 23: box(0.8125f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f); break;
+            case 9: case 11: case 25: case 27: box(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.1875f); break;
+            case 13: case 15: case 29: case 31: box(0.0f, 0.0f, 0.8125f, 1.0f, 1.0f, 1.0f); break;
         } break;
     case 404: case 405: case 406: case 407: case 408: case 409: case 410: case 411: case 412:
         switch (meta) {

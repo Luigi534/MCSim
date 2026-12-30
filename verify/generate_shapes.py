@@ -21,6 +21,7 @@ def kind(n):
 def main():
     dump = os.path.abspath(os.path.join(game.WORK, "shapes.txt"))
     if not os.path.exists(dump): game.oracle("-", dump, "Shapes")
+    washed = game.tag("washed_away_by_fluids")
     ids, states = scenes.ids(), collections.defaultdict(list)
     for l in open(dump):
         n, props, default, boxes, chokes, numbers = l.rstrip("\n").split("|")
@@ -51,11 +52,13 @@ def main():
             tables[tuple(sorted(by.items())) if k == "SPIKE" else ((0, base[2]),)].append(i)
         row = text[first + i].strip().strip(",").strip("{}").split(",")
         old = list(row)
-        fr, sp, ju, ha, bl, tool = base[4]
+        fr, sp, ju, ha, bl, tool, holds, takes, firm = base[4]
+        if len({s[4][8] for s in got}) > 1: print("solid only in some states:", n)
         b = base[2]
         bb = [min(x[q] for x in b) for q in range(3)] + [max(x[q] for x in b) for q in range(3, 6)] if b else [0] * 6
         row[:11] = ["%.8gf" % v if "." in "%.8g" % v else "%.1ff" % v for v in [ha, bl, fr, sp, ju] + bb]
-        flags = [f for f in row[11].strip("()").split(" | ") if f not in ("0", "BF_CHOKES", "BF_HAS_COLLISION", "BF_FULL_CUBE")]
+        flags = [f for f in row[11].strip("()").split(" | ") if f not in ("0", "BF_CHOKES", "BF_HAS_COLLISION", "BF_FULL_CUBE", "BF_WASHED", "BF_WATERLOGS", "BF_KEEPS_DRY", "BF_FIRM")]
+        flags += [f for f, on in (("BF_WASHED", n in washed), ("BF_WATERLOGS", takes), ("BF_KEEPS_DRY", holds and not takes), ("BF_FIRM", firm)) if on]
         if b: flags.append("BF_HAS_COLLISION")
         if b == ((0, 0, 0, 1, 1, 1),): flags.append("BF_FULL_CUBE")
         if base[3]: flags.append("BF_CHOKES")

@@ -171,6 +171,9 @@ def encode_block_meta(block_name: str, props: dict[str, str], loot_id: int = 0) 
     if props.get("waterlogged") == "true":
         meta |= 0x80
 
+    if short.endswith(("_door", "_trapdoor")) and props.get("powered") == "true":
+        meta |= 0x10
+
     if short == "snow":
         layers = int(props.get("layers", "1"))
         meta |= (max(1, min(8, layers)) - 1) & 7

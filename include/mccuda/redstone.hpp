@@ -6,6 +6,7 @@
 #include "mccuda/generated/ids.hpp"
 #include "mccuda/world.hpp"
 #include "mccuda/state.hpp"
+#include "mccuda/fluids.hpp"
 
 namespace mccuda {
 
@@ -309,10 +310,8 @@ MCCUDA_HD_FN void step_redstone_tick(
         }
     } else if (reg.blocks[bid].behavior_class == BEHAVIOR_DOOR || reg.blocks[bid].behavior_class == BEHAVIOR_TRAPDOOR) {
         bool pwr = redstone_neighbor_power(pool, delta, x, y, z, false) > 0;
-        uint8_t open_bit = pwr ? 1u : 0u;
-        if ((meta & 1u) != open_bit) {
-            world_set_block(pool, delta, x, y, z, bid, static_cast<uint8_t>((meta & ~1u) | open_bit));
-        }
+        if (((meta & 0x10u) != 0) != pwr) // opened by hand it stays open until the signal changes
+            world_set_block(pool, delta, x, y, z, bid, static_cast<uint8_t>((meta & ~0x11u) | (pwr ? 0x11u : 0u)));
     } else if (bid == BlockId::COMPARATOR) {
         // Comparator: meta[0..3]=output power 0..15, meta[4..5]=dir (0=+X,1=-X,2=+Z,3=-Z), meta[6]=subtract mode
         int dir = (meta >> 4) & 3u;

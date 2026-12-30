@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mccuda/constants.hpp"
 #include <cstdint>
 
 namespace mccuda {
@@ -96,6 +97,10 @@ constexpr uint32_t BF_INTERACTABLE   = 1u << 13;
 constexpr uint32_t BF_SKY_BLOCKING   = 1u << 14;
 constexpr uint32_t BF_INDESTRUCTIBLE = 1u << 15;
 constexpr uint32_t BF_CHOKES         = 1u << 16; // BlockState.isSuffocating
+constexpr uint32_t BF_WASHED         = 1u << 17; // #washed_away_by_fluids
+constexpr uint32_t BF_WATERLOGS      = 1u << 18; // LiquidBlockContainer that takes a source of water
+constexpr uint32_t BF_KEEPS_DRY      = 1u << 19; // LiquidBlockContainer that takes nothing (kelp, seagrass)
+constexpr uint32_t BF_FIRM           = 1u << 20; // BlockState.isSolid
 
 // Item property bitflags
 constexpr uint32_t IF_FOOD            = 1u << 0;
@@ -320,6 +325,10 @@ struct BlockProps {
     uint8_t  behavior_class;
     uint8_t  shape_kind; // ShapeKind (block_shapes.hpp)
 };
+
+MCCUDA_HD bool block_is_waterlogged(const BlockProps& bp, uint8_t meta) {
+    return bp.behavior_class == BEHAVIOR_WATER || (bp.flags & BF_KEEPS_DRY) || ((meta & 0x80u) && (bp.flags & BF_WATERLOGS)); // kelp and seagrass are always in water
+}
 
 struct ItemProps {
     float    attack_damage;

@@ -46,3 +46,29 @@ MCCUDA_HD_FN void play_one(const Job& j, int k) {
     }
 }
 
+// Blocks that change by themselves: edits (tick, x, y, z, id, meta) go in between two ticks, and every tick leaves its blocks behind (id << 8 | meta)
+struct FlowJob {
+    BaseWorldPool pool; RegistryTables reg;
+    EnvState* envs; DeltaEntry* entries; ScheduledBlockTick* queue;
+    const int* edits; uint32_t* out;
+    int n, ticks, per;
+};
+MCCUDA_HD_FN void flow_one(const FlowJob& j, int k) {
+    EnvState& env = j.envs[k];
+    WorldDeltaView d{j.entries + (size_t)k * mc::DELTA_TABLE_CAPACITY, j.queue + (size_t)k * mc::MAX_BLOCK_TICKS_PER_ENV, &env.delta_count, k, 0};
+    env.rng = Xoroshiro128PP::from_seed(k + 1);
+    const int size = j.pool.size_x * j.pool.size_y * j.pool.size_z;
+    for (int t = 0; t < j.ticks; ++t) {
+        for (int i = 0; i < j.per; ++i) {
+            const int* e = j.edits + ((size_t)k * j.per + i) * 6;
+            if (e[0] == t) Fluids(j.pool, d, j.reg).change(e[1], e[2], e[3], {(uint16_t)e[4], (uint8_t)e[5]});
+        }
+        step_block_ticks(env, j.pool, d, j.reg);
+        uint32_t* o = j.out + ((size_t)k * j.ticks + t) * size;
+        for (int y = 0; y < j.pool.size_y; ++y) for (int z = 0; z < j.pool.size_z; ++z) for (int x = 0; x < j.pool.size_x; ++x) {
+            uint8_t m = 0;
+            const uint32_t id = world_get_block_and_meta(j.pool, d, x, y, z, &m);
+            *o++ = id << 8 | m;
+        }
+    }
+}

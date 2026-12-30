@@ -13,7 +13,13 @@ MCCUDA_HD int side_left(int d) { return d == 0 ? 3 : d == 1 ? 2 : d == 2 ? 0 : 1
 
 struct BlockShapes {
     const BaseWorldPool& pool; const WorldDeltaView& delta; const RegistryTables& reg;
-    MCCUDA_HD uint16_t at(int x, int y, int z, uint8_t* m) const { return world_get_block_and_meta(pool, delta, x, y, z, m); }
+    struct Other { int x, y, z; uint16_t id; uint8_t meta; };
+    const Other* swapped; // as if this block were there
+    MCCUDA_HD BlockShapes(const BaseWorldPool& p, const WorldDeltaView& d, const RegistryTables& r, const Other* o = nullptr) : pool(p), delta(d), reg(r), swapped(o) {}
+    MCCUDA_HD uint16_t at(int x, int y, int z, uint8_t* m) const {
+        if (swapped && swapped->x == x && swapped->y == y && swapped->z == z) { *m = swapped->meta; return swapped->id; }
+        return world_get_block_and_meta(pool, delta, x, y, z, m);
+    }
     MCCUDA_HD uint8_t kind(uint16_t id) const { return reg.blocks[id].shape_kind; }
 
     // BlockState.isFaceSturdy for the sides, seen from the block that joins; d: from that block to this one

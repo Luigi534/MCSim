@@ -138,7 +138,7 @@ constexpr int   CHEST_SLOTS              = 12;
 constexpr int   MAX_BREWING_PER_ENV      = 2;
 constexpr int   MAX_HOPPERS_PER_ENV      = 4;
 constexpr int   MAX_CRYSTALS_PER_ENV     = 10;
-constexpr int   MAX_BLOCK_TICKS_PER_ENV  = 128;
+constexpr int   MAX_BLOCK_TICKS_PER_ENV  = 512;
 constexpr int   DELTA_TABLE_CAPACITY     = 2048; // Power of 2, 16 KB per env!
 constexpr int   DELTA_TABLE_MASK         = DELTA_TABLE_CAPACITY - 1;
 

@@ -31,8 +31,9 @@ struct ScheduledBlockTick {
     int16_t  y;
     uint16_t delay_ticks; // 0 = execute this tick
     uint8_t  tick_kind;   // 1 = fluid spread, 2 = falling block, 3 = TNT fuse, 4 = fire
-    uint8_t  active;
+    uint8_t  active;      // 2 = runs in this tick
     uint8_t  _pad[2];
+    uint32_t order;       // ticks due together run in the order they were asked for
 };
 
 enum BlockTickKind : uint8_t {
@@ -45,6 +46,7 @@ enum BlockTickKind : uint8_t {
     BTICK_REPEATER = 6,
     BTICK_BUTTON   = 7,
     BTICK_CROP     = 8,
+    BTICK_LAVA     = 9,  // BTICK_FLUID is water
 };
 
 struct ChunkHashEntry {
@@ -310,10 +312,12 @@ MCCUDA_HD bool world_schedule_tick(
     uint8_t kind)
 {
     int free_idx = -1;
+    uint32_t order = 0;
     for (int i = 0; i < mc::MAX_BLOCK_TICKS_PER_ENV; ++i) {
         const ScheduledBlockTick& t = delta.tick_queue[i];
         if (t.active) {
-            if (t.x == x && t.y == y && t.z == z && t.tick_kind == kind) {
+            if (t.order >= order) order = t.order + 1;
+            if (t.active == 1 && t.x == x && t.y == y && t.z == z && t.tick_kind == kind) {
                 return true; // already scheduled
             }
         } else if (free_idx < 0) {
@@ -323,7 +327,7 @@ MCCUDA_HD bool world_schedule_tick(
     if (free_idx >= 0) {
         delta.tick_queue[free_idx] = {
             static_cast<int32_t>(x), static_cast<int32_t>(z), static_cast<int16_t>(y),
-            delay, kind, 1, {0, 0}
+            delay, kind, 1, {0, 0}, order
         };
         return true;
     }
@@ -361,37 +365,7 @@ MCCUDA_HD bool world_set_block(
     return false; // Delta table full
 }
 
-// Schedule neighbor updates when a block changes (water/lava spread, falling sand/gravel)
-MCCUDA_HD void world_notify_neighbors(
-    const BaseWorldPool& pool,
-    const WorldDeltaView& delta,
-    const RegistryTables& reg,
-    int x, int y, int z)
-{
-    const int dx[7] = {0, 1, -1, 0, 0, 0, 0};
-    const int dy[7] = {0, 0, 0, 1, -1, 0, 0};
-    const int dz[7] = {0, 0, 0, 0, 0, 1, -1};
-    for (int i = 0; i < 7; ++i) {
-        int nx = x + dx[i], ny = y + dy[i], nz = z + dz[i];
-        if (!world_in_bounds(pool, nx, ny, nz)) continue;
-        uint16_t nb = world_get_block(pool, delta, nx, ny, nz);
-        uint8_t beh = reg.blocks[nb].behavior_class;
-        if (beh == BEHAVIOR_WATER) {
-            world_schedule_tick(delta, nx, ny, nz, 5, BTICK_FLUID);
-        } else if (beh == BEHAVIOR_LAVA) {
-            world_schedule_tick(delta, nx, ny, nz, 30, BTICK_FLUID);
-        } else if (beh == BEHAVIOR_FALLING) {
-            world_schedule_tick(delta, nx, ny, nz, 2, BTICK_FALLING);
-        } else if (beh == BEHAVIOR_FIRE) {
-            world_schedule_tick(delta, nx, ny, nz, 30, BTICK_FIRE);
-        } else if (beh == BEHAVIOR_REDSTONE_WIRE || beh == BEHAVIOR_REDSTONE_TORCH ||
-                   beh == BEHAVIOR_TNT || beh == BEHAVIOR_DOOR || beh == BEHAVIOR_TRAPDOOR ||
-                   nb == BlockId::REPEATER || nb == BlockId::COMPARATOR || nb == BlockId::PISTON ||
-                   nb == BlockId::STICKY_PISTON || nb == BlockId::REDSTONE_LAMP || nb == BlockId::DISPENSER ||
-                   nb == BlockId::DROPPER || nb == BlockId::OBSERVER) {
-            world_schedule_tick(delta, nx, ny, nz, 1, BTICK_REDSTONE);
-        }
-    }
-}
+// Tell the six neighbors of a block that has just changed, and the block itself: fluids.hpp
+MCCUDA_HD_FN void world_notify_neighbors(const BaseWorldPool& pool, const WorldDeltaView& delta, const RegistryTables& reg, int x, int y, int z);
 
 } // namespace mccuda

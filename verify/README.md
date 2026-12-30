@@ -6,13 +6,15 @@ game test server and drives a real `Player` through its real tick. Nothing of th
 
     verify\build.bat                       build the GPU side (about 90 s)
     verify\build.bat cpu                   the same code on the processor, for quick fixes (about 5 s)
-    python verify\scenes.py --n 3000       random scenes of 60 ticks, 49 kinds of scene
+    python verify\scenes.py --n 3000       random scenes of 60 ticks, 52 kinds of scene
       --cpu            compare the processor build
       --only a,b       only these kinds
       --seed k         other scenes
       --show k         print where scenes part
       --health         print where the health parts
       --again          reuse the game's last answers
+    python verify\flow.py --n 900          water and lava let loose in random worlds, every block after every one of 120 ticks
+      --map            draw the place where a world parts
 
 `game.py` finds the game's jar and libraries, and needs a JDK 25 (set `MCSIM_JDK` if it is elsewhere, and `GRADLE_USER_HOME` if the gradle cache is not in `~/.gradle`).
 
@@ -30,6 +32,9 @@ A scene is "the same" when the player is within 0.001 block of the game at every
 
 Every kind of scene is at 100 % in position and health, except farmland: it is trampled on the throw of a die, which the two do not share.
 
+Water and lava: 900 random worlds on the card (30 kinds: holes, steps, stairs, slabs, waterlogged blocks, fences, furniture, blocks that wash away,
+ice, water meeting lava), 108,000 ticks and 85,211 changed blocks: every block is the game's at every tick.
+
 Covered: walking, sprinting, sneaking, jumping, stepping up, crawling, swimming, lava, fall damage, freezing, and slabs, stairs and their corners, snow, ice,
 slime, honey, soul sand, mud, beds, powder snow, cobwebs, berries, ladders, vines, fences, gates, walls, panes, doors, trapdoors, bamboo, cactus,
 magma, campfires, leaves, waterlogged blocks and furniture, and the blocks new in 26.4
@@ -40,7 +45,9 @@ status effects, armor, the enchantments of armor, and elytra.
 
 - [ ] riding, hunger, natural healing
 - [ ] mining and placing: times, drops, loot tables, recipes
-- [ ] water and lava that flow and spread, scheduled and random block ticks, redstone
+- [x] water and lava that flow and spread in the overworld
+- [ ] lava in the Nether, lava that rises (slowed by the throw of a die), concrete, sponges, bubble columns
+- [ ] sand and gravel that fall, plants that lose their ground, random block ticks, redstone
 - [ ] mobs, every one of them, passive ones included: size, health, speed, where and when they spawn, what they do
 - [ ] combat, projectiles, explosions, the dragon
 - [ ] the limits of the world: top, bottom, the void

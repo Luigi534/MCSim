@@ -41,3 +41,31 @@ API int verify_play(int n, int ticks, int sx, int sy, int sz, const uint16_t* bl
     return e;
 }
 API int verify_blocks() { return NUM_BLOCKS; }
+
+__global__ void flow(FlowJob j) {
+    const int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k < j.n) flow_one(j, k);
+}
+API int verify_flow(int n, int ticks, int sx, int sy, int sz, const uint16_t* blocks, const uint8_t* meta, const int* edits, int per, uint32_t* out) {
+    FlowJob j{};
+    const RegistryTables h = get_host_registries();
+    j.reg = h;
+    j.reg.blocks = up(h.blocks, h.num_blocks); j.reg.items = up(h.items, h.num_items); j.reg.entities = up(h.entities, h.num_entities);
+    const size_t vol = (size_t)sx * sy * sz, area = (size_t)sx * sz;
+    j.pool.blocks = up(blocks, vol * n); j.pool.meta = up(meta, vol * n);
+    j.pool.heightmap = up<uint8_t>(nullptr, area * n); j.pool.biomes = up<uint8_t>(nullptr, area * n);
+    j.pool.num_worlds = n; j.pool.num_dims = 1; j.pool.size_x = sx; j.pool.size_y = sy; j.pool.size_z = sz;
+    j.envs = up<EnvState>(nullptr, n);
+    j.entries = up<DeltaEntry>(nullptr, (size_t)n * mc::DELTA_TABLE_CAPACITY);
+    j.queue = up<ScheduledBlockTick>(nullptr, (size_t)n * mc::MAX_BLOCK_TICKS_PER_ENV);
+    j.edits = up(edits, (size_t)n * per * 6); j.per = per; j.out = up<uint32_t>(nullptr, vol * n * ticks);
+    j.n = n; j.ticks = ticks;
+    cudaDeviceSetLimit(cudaLimitStackSize, 16384);
+    flow<<<(n + 63) / 64, 64>>>(j);
+    cudaMemcpy(out, j.out, vol * n * ticks * 4, cudaMemcpyDeviceToHost);
+    const int e = cudaGetLastError();
+    if (e) fprintf(stderr, "CUDA: %s\n", cudaGetErrorString((cudaError_t)e));
+    void* all[] = {(void*)j.reg.blocks, (void*)j.reg.items, (void*)j.reg.entities, j.pool.blocks, j.pool.meta, j.pool.heightmap, j.pool.biomes, j.envs, j.entries, j.queue, (void*)j.edits, j.out};
+    for (void* p : all) cudaFree(p);
+    return e;
+}

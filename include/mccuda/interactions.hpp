@@ -538,14 +538,27 @@ MCCUDA_HD_FN void step_block_ticks(
     const WorldDeltaView& delta,
     const RegistryTables& reg)
 {
+    // ServerLevel.tick: the block ticks, then the fluids', each in the order they were asked for
+    uint16_t due[mc::MAX_BLOCK_TICKS_PER_ENV];
+    int n = 0;
     for (int i = 0; i < mc::MAX_BLOCK_TICKS_PER_ENV; ++i) {
         ScheduledBlockTick& t = delta.tick_queue[i];
         if (!t.active) continue;
-        if (t.delay_ticks > 0) {
-            t.delay_ticks--;
-            continue;
+        if (t.delay_ticks > 0) t.delay_ticks--;
+        if (t.delay_ticks > 0) continue;
+        t.active = 2;
+        const uint64_t rank = (static_cast<uint64_t>(t.tick_kind == BTICK_FLUID || t.tick_kind == BTICK_LAVA) << 32) | t.order;
+        int at = n++;
+        for (; at > 0; --at) {
+            const ScheduledBlockTick& u = delta.tick_queue[due[at - 1]];
+            if (((static_cast<uint64_t>(u.tick_kind == BTICK_FLUID || u.tick_kind == BTICK_LAVA) << 32) | u.order) <= rank) break;
+            due[at] = due[at - 1];
         }
-        t.active = 0;
+        due[at] = static_cast<uint16_t>(i);
+    }
+    for (int q = 0; q < n; ++q) {
+        const ScheduledBlockTick t = delta.tick_queue[due[q]];
+        delta.tick_queue[due[q]].active = 0;
         int x = t.x, y = t.y, z = t.z;
         if (!world_in_bounds(pool, x, y, z)) continue;
 
@@ -553,92 +566,8 @@ MCCUDA_HD_FN void step_block_ticks(
         uint16_t bid = world_get_block_and_meta(pool, delta, x, y, z, &meta);
         const BlockProps& bp = reg.blocks[bid];
 
-        if (t.tick_kind == BTICK_FLUID && (bp.behavior_class == BEHAVIOR_WATER || bp.behavior_class == BEHAVIOR_LAVA)) {
-            bool is_water = (bp.behavior_class == BEHAVIOR_WATER);
-            bool in_nether = (delta.dimension == mc::DIM_NETHER);
-            uint8_t max_dist = is_water ? mc::WATER_MAX_DIST : (in_nether ? mc::WATER_MAX_DIST : mc::LAVA_MAX_DIST);
-            uint16_t delay = is_water ? 5 : (in_nether ? 10 : 30);
-            uint8_t dist = meta & 0x7u;
-            const int dxs[4] = {1, -1, 0, 0};
-            const int dzs[4] = {0, 0, 1, -1};
-
-            // 1. Exact Vanilla Infinite Water Source & Fluid Drainage / Recession!
-            if (meta != mc::FLUID_SOURCE) {
-                int src_neighbors = 0;
-                int min_parent = 99;
-                uint16_t above = world_get_block(pool, delta, x, y + 1, z);
-                bool fed_from_above = (above == bid);
-                for (int d = 0; d < 4; ++d) {
-                    uint8_t nm = 0;
-                    uint16_t nb = world_get_block_and_meta(pool, delta, x + dxs[d], y, z + dzs[d], &nm);
-                    if (nb == bid) {
-                        if (nm == mc::FLUID_SOURCE) src_neighbors++;
-                        int nd = (nm == mc::FLUID_FALLING) ? 0 : static_cast<int>(nm & 7u);
-                        if (nd < min_parent) min_parent = nd;
-                    }
-                }
-                // Infinite water source: >=2 horizontal source blocks + solid/water below -> becomes SOURCE!
-                if (is_water && src_neighbors >= 2) {
-                    uint16_t bel = world_get_block(pool, delta, x, y - 1, z);
-                    if ((reg.blocks[bel].flags & BF_SOLID) || bel == BlockId::WATER) {
-                        world_set_block(pool, delta, x, y, z, BlockId::WATER, mc::FLUID_SOURCE);
-                        meta = mc::FLUID_SOURCE;
-                        dist = 0;
-                    }
-                }
-                // Drain / recede if no upstream feeder!
-                if (meta != mc::FLUID_SOURCE && !fed_from_above) {
-                    int expected = min_parent + 1;
-                    if (expected > max_dist) {
-                        world_set_block(pool, delta, x, y, z, BlockId::AIR, 0);
-                        world_notify_neighbors(pool, delta, reg, x, y, z);
-                        continue;
-                    } else if (expected != static_cast<int>(dist)) {
-                        world_set_block(pool, delta, x, y, z, bid, static_cast<uint8_t>(expected));
-                        world_notify_neighbors(pool, delta, reg, x, y, z);
-                        dist = static_cast<uint8_t>(expected);
-                        meta = dist;
-                    }
-                }
-            }
-
-            // 2. Flow down first
-            if (y > 1) {
-                uint8_t bmeta = 0;
-                uint16_t below = world_get_block_and_meta(pool, delta, x, y - 1, z, &bmeta);
-                const BlockProps& bbp = reg.blocks[below];
-                if ((bbp.flags & BF_AIR) || ((bbp.flags & BF_REPLACEABLE) && !(bbp.flags & BF_LIQUID))) {
-                    world_set_block(pool, delta, x, y - 1, z, bid, mc::FLUID_FALLING);
-                    world_schedule_tick(delta, x, y - 1, z, delay, BTICK_FLUID);
-                    continue;
-                } else if (is_water && bbp.behavior_class == BEHAVIOR_LAVA) {
-                    world_set_block(pool, delta, x, y - 1, z, (bmeta == 0) ? BlockId::OBSIDIAN : BlockId::COBBLESTONE, 0);
-                    continue;
-                } else if (!is_water && bbp.behavior_class == BEHAVIOR_WATER) {
-                    world_set_block(pool, delta, x, y - 1, z, BlockId::STONE, 0);
-                    continue;
-                }
-            }
-
-            // 3. Flow horizontally if distance < max_dist
-            if (dist < max_dist) {
-                uint8_t next_dist = (meta == mc::FLUID_FALLING) ? 1 : static_cast<uint8_t>(dist + 1);
-                for (int d = 0; d < 4; ++d) {
-                    int nx = x + dxs[d], nz = z + dzs[d];
-                    if (!world_in_bounds(pool, nx, y, nz)) continue;
-                    uint8_t nmeta = 0;
-                    uint16_t nb = world_get_block_and_meta(pool, delta, nx, y, nz, &nmeta);
-                    const BlockProps& nbp = reg.blocks[nb];
-                    if ((nbp.flags & BF_AIR) || ((nbp.flags & BF_REPLACEABLE) && !(nbp.flags & BF_LIQUID))) {
-                        world_set_block(pool, delta, nx, y, nz, bid, next_dist);
-                        world_schedule_tick(delta, nx, y, nz, delay, BTICK_FLUID);
-                    } else if (is_water && nbp.behavior_class == BEHAVIOR_LAVA) {
-                        world_set_block(pool, delta, nx, y, nz, (nmeta == 0) ? BlockId::OBSIDIAN : BlockId::COBBLESTONE, 0);
-                    } else if (!is_water && nbp.behavior_class == BEHAVIOR_WATER) {
-                        world_set_block(pool, delta, nx, y, nz, BlockId::COBBLESTONE, 0);
-                    }
-                }
-            }
+        if (t.tick_kind == BTICK_FLUID || t.tick_kind == BTICK_LAVA) {
+            Fluids(pool, delta, reg).tick(env, x, y, z, t.tick_kind == BTICK_LAVA ? 2 : 1);
         } else if (t.tick_kind == BTICK_FALLING && bp.behavior_class == BEHAVIOR_FALLING) {
             // Sand / Gravel falls down one block per tick until resting on solid block
             if (y > 1) {
@@ -1189,8 +1118,7 @@ MCCUDA_HD_FN void step_player_block_and_item_interactions(
                     if (world_in_bounds(pool, px, py, pz)) {
                         uint16_t fluid_b = (hp.flags & IF_BUCKET_WATER) ? BlockId::WATER : BlockId::LAVA;
                         world_set_block(pool, delta, px, py, pz, fluid_b, mc::FLUID_SOURCE);
-                        uint16_t fdelay = (fluid_b == BlockId::WATER) ? 5 : ((delta.dimension == mc::DIM_NETHER) ? 10 : 30);
-                        world_schedule_tick(delta, px, py, pz, fdelay, BTICK_FLUID);
+                        world_notify_neighbors(pool, delta, reg, px, py, pz);
                         held.item_id = ItemId::BUCKET;
                     }
                 }

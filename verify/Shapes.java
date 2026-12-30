@@ -5,7 +5,8 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -28,7 +29,9 @@ public class Shapes {
                     boolean chokes = false;
                     try { chokes = s.isSuffocating(EmptyBlockGetter.INSTANCE, BlockPos.ZERO); } catch (Throwable e) { }
                     t.append('|').append(chokes ? 1 : 0).append('|').append(b.getFriction() + " " + b.getSpeedFactor() + " " + b.getJumpFactor() + " " + s.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
-                        + " " + b.getExplosionResistance() + " " + (s.requiresCorrectToolForDrops() ? 1 : 0)).append('\n');
+                        + " " + b.getExplosionResistance() + " " + (s.requiresCorrectToolForDrops() ? 1 : 0));
+                    boolean holds = b instanceof LiquidBlockContainer;
+                    t.append(" " + (holds ? 1 : 0) + " " + (holds && ((LiquidBlockContainer) b).canPlaceLiquid(null, EmptyBlockGetter.INSTANCE, BlockPos.ZERO, s, Fluids.WATER.defaultFluidState()) ? 1 : 0) + " " + (s.isSolid() ? 1 : 0)).append('\n');
                     w.write(t.toString());
                 }
             }

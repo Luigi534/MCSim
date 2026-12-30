@@ -1,5 +1,5 @@
 """The real game's side: its jars out of the gradle cache, the oracle compiled against them. Nothing of the game is kept here."""
-import glob, os, subprocess, zipfile
+import glob, json, os, subprocess, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.environ.get("GRADLE_USER_HOME", os.path.expanduser("~/.gradle"))
@@ -19,9 +19,21 @@ def classpath():
     return ";".join(os.path.abspath(j) for j in cp)
 
 
+def tag(name, kind="block"):
+    """The names in a tag of the game's own data pack, tags inside it opened."""
+    out = set()
+    with zipfile.ZipFile(classpath().split(";")[0]) as z:
+        def add(t):
+            for v in json.loads(z.read("data/minecraft/tags/%s/%s.json" % (kind, t)))["values"]:
+                v = (v if isinstance(v, str) else v["id"]).replace("minecraft:", "")
+                add(v[1:]) if v[0] == "#" else out.add(v)
+        add(name)
+    return out
+
+
 def oracle(scenes, answers, main="Oracle", folder=HERE):
     os.makedirs(WORK, exist_ok=True)
     cp, src, cls = classpath(), os.path.join(folder, main + ".java"), os.path.join(WORK, main + ".class")
     if not os.path.exists(cls) or os.path.getmtime(cls) < os.path.getmtime(src):
-        subprocess.run([os.path.join(JDK, "bin", "javac"), "-nowarn", "-proc:none", "-cp", cp, "-d", WORK, src], check=True)
+        subprocess.run([os.path.join(JDK, "bin", "javac"), "-nowarn", "-proc:none", "-cp", os.path.abspath(WORK) + ";" + cp, "-d", WORK, src], check=True)
     subprocess.run([os.path.join(JDK, "bin", "java"), "-Xmx2G", "-Doracle.tmp=" + os.path.abspath(WORK), "-cp", os.path.abspath(WORK) + ";" + cp, main, scenes, answers], check=True, cwd=WORK, stderr=None if os.environ.get("VERIFY_LOUD") else subprocess.DEVNULL)

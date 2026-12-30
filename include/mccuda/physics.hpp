@@ -15,13 +15,6 @@ namespace mccuda {
 // Exact Minecraft 26.3 Multi-Box VoxelShape Collision & Waterlogging
 // ============================================================================
 
-MCCUDA_HD bool block_is_waterlogged(const BlockProps& bp, uint8_t meta) {
-    return (bp.behavior_class == BEHAVIOR_WATER) ||
-           ((meta & 0x80u) != 0u &&
-            (bp.shape_class == SHAPE_SLAB || bp.shape_class == SHAPE_STAIR ||
-             bp.shape_class == SHAPE_FENCE || bp.behavior_class == BEHAVIOR_TRAPDOOR ||
-             bp.behavior_class == BEHAVIOR_LADDER || bp.behavior_class == BEHAVIOR_CHEST));
-}
 
 // Sweep AABB along Y axis against all multi-box VoxelShapes (exact Shapes.collide)
 MCCUDA_HD float sweep_axis_y(
