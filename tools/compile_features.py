@@ -22,7 +22,7 @@ SETS_HPP = INCLUDE / "generated" / "block_sets.hpp"
 DIMS = ("overworld", "the_nether", "the_end")
 DATA = "data/minecraft/"
 FACING = ("down", "up", "north", "south", "west", "east")
-HAND_WRITTEN = ("features.hpp", "block_rules.hpp", "feature_kinds.hpp", "shape_rules.hpp", "trees.hpp")
+HAND_WRITTEN = ("features.hpp", "block_rules.hpp", "feature_kinds.hpp", "shape_rules.hpp", "trees.hpp", "templates.hpp", "structures.hpp")
 
 # How a block of a class stays in place (the first class found going up counts), and the tag it asks for
 SURVIVES: dict[str, tuple[str, str | None]] = {
@@ -41,7 +41,11 @@ SURVIVES: dict[str, tuple[str, str | None]] = {
     "BigDripleafStemBlock": ("DRIPLEAF_STEM", "supports_big_dripleaf"), "HangingRootsBlock": ("UNDER_STURDY", None), "MangrovePropaguleBlock": ("PROPAGULE", "supports_mangrove_propagule"),
     "HangingMossBlock": ("HANGING_MOSS", None), "MultifaceBlock": ("MULTIFACE", None), "VineBlock": ("VINE", None), "SnowLayerBlock": ("SNOW", None), "SpeleothemBlock": ("SPELEOTHEM", None),
     "CocoaBlock": ("COCOA", "supports_cocoa"), "ChorusPlantBlock": ("CHORUS_PLANT", "supports_chorus_plant"), "ChorusFlowerBlock": ("CHORUS_FLOWER", "supports_chorus_flower"),
-    "LanternBlock": ("LANTERN", None), "VegetationBlock": ("ON_SET", "supports_vegetation"),
+    "LanternBlock": ("LANTERN", None), "DoorBlock": ("DOOR", None), "BellBlock": ("BELL", None), "FaceAttachedHorizontalDirectionalBlock": ("ATTACHED", None),
+    "StandingSignBlock": ("OVER_SOLID", None), "BannerBlock": ("OVER_SOLID", None), "CakeBlock": ("OVER_SOLID", None), "CandleCakeBlock": ("OVER_SOLID", None),
+    "WallSignBlock": ("BESIDE_SOLID", None), "WallBannerBlock": ("BESIDE_SOLID", None), "CeilingHangingSignBlock": ("UNDER_CENTER", None), "CandleBlock": ("ON_CENTER", None),
+    "BasePressurePlateBlock": ("PLATE", None), "BaseRailBlock": ("ON_RIGID", None), "DiodeBlock": ("ON_RIGID", None), "TripWireHookBlock": ("FROM_WALL", None),
+    "RedstoneWallTorchBlock": ("FROM_WALL", None), "RedstoneWireBlock": ("WIRE", None), "PistonHeadBlock": ("PISTON_HEAD", None), "VegetationBlock": ("ON_SET", "supports_vegetation"),
 }
 BY_NAME = {n: ("ON_SET", "supports_" + n) for n in ("crimson_fungus", "warped_fungus", "crimson_roots", "warped_roots", "melon_stem", "pumpkin_stem")}
 BY_NAME |= {"attached_" + n: ("ON_SET", "supports_" + n) for n in ("melon_stem", "pumpkin_stem")}
@@ -57,7 +61,10 @@ SHAPES: dict[str, str] = {
     "HangingRootsBlock": "FROM_ABOVE", "SporeBlossomBlock": "FROM_ABOVE", "CeilingHangingSignBlock": "FROM_ABOVE", "BambooSaplingBlock": "BAMBOO_SAPLING", "BambooStalkBlock": "BAMBOO",
     "BigDripleafBlock": "BIG_DRIPLEAF", "ChorusPlantBlock": "CHORUS_PLANT", "GrowingPlantBodyBlock": "GROWING_BODY", "GrowingPlantHeadBlock": "GROWING_HEAD", "HangingMossBlock": "HANGING_MOSS",
     "HugeMushroomBlock": "HUGE_MUSHROOM", "LanternBlock": "LANTERN", "MossyCarpetBlock": "MOSS_CARPET", "MultifaceBlock": "MULTIFACE", "SnowyBlock": "SNOWY", "SpeleothemBlock": "SPELEOTHEM",
-    "VineBlock": "VINE", "FireBlock": "FIRE",
+    "VineBlock": "VINE", "FireBlock": "FIRE", "AbstractBedBlock": "BED", "AttachedStemBlock": "ATTACHED_STEM", "BellBlock": "BELL", "CampfireBlock": "CAMPFIRE", "CopperChestBlock": "COPPER_CHEST",
+    "ChestBlock": "CHEST", "DoorBlock": "DOOR", "FenceBlock": "FENCE", "FenceGateBlock": "GATE", "IronBarsBlock": "BARS", "NoteBlock": "NOTE", "PitcherCropBlock": "PITCHER_CROP",
+    "PotentSulfurBlock": "POTENT_SULFUR", "RedstoneWireBlock": "WIRE", "StairBlock": "STAIRS", "TripWireBlock": "TRIPWIRE", "WallBlock": "WALL",
+    "FaceAttachedHorizontalDirectionalBlock": "ATTACHED", "PistonHeadBlock": "FROM_BACK", "ConcretePowderBlock": "CONCRETE_POWDER",
 }
 
 
@@ -458,6 +465,22 @@ class FeatureCompiler:
             return (f"return place_crevasse(l, r, p, Crevasse{{{n['max_width']}, {n['max_length']}, {n['min_footprint']}, {n['cursor_surface_search_range']}, {n['column_surface_search_range']}, "
                     f"{flt(n['twistiness'])}, {flt(n['tapering'])}, {flt(n['turn_factor'])}, {number(n['carve_depth'])}, {number(n['fill_depth'])}, {state(n['surface_block'])}, {state(n['fill_block'])}, "
                     f"{test(n['carvable_blocks'])}, {test(n['acceptable_barrier'])}}});")
+        if t == "template":
+            e, s = n["templates"], self.structures
+            total, at, code = sum(x["weight"] for x in e), 0, ""
+            rules = s.processors(n["processors"]) if "processors" in n else -1
+            for x in e:
+                at += x["weight"]
+                turns = [("none", "clockwise_90", "180", "counterclockwise_90").index(q) for q in x["data"].get("rotations", ("none", "clockwise_90", "180", "counterclockwise_90"))]
+                turn = f"r.next_int({len(turns)})" if turns == list(range(len(turns))) else "(" + "".join(f"k == {i} ? {q} : " for i, q in enumerate(turns)) + "0)"
+                draw = "" if turn[0] == "r" else f"int k = r.next_int({len(turns)}); "
+                code += (f"if (w < {at}) " if at < total else "") + f"{{ {draw}return place_template(l, r, p, {s.template_id[bare(x['data']['id'])]}, {turn}, {rules}); }} "
+            return f"int w = r.next_int({total}); " + code
+        if t == "fossil":
+            s = self.structures
+            rows = ["{" + ", ".join(str(s.template_id[bare(x)]) for x in n[k]) + "}" for k in ("fossil_structures", "overlay_structures")]
+            return (f"static constexpr uint16_t a[] = {rows[0]}, b[] = {rows[1]}; return place_fossil(l, r, p, a, b, {len(n['fossil_structures'])}, {s.processors(n['fossil_processors'])}, "
+                    f"{s.processors(n['overlay_processors'])}, {n['max_empty_corners_allowed']});")
         raise NotYet(t)
 
     # ------------------------------------------------------------------------------------------------ trees
@@ -621,6 +644,12 @@ class FeatureCompiler:
         shapes = ["FIXED"] + list(dict.fromkeys(SHAPES.values()))
         out += ["enum ShapeKind : int { " + ", ".join("SHAPE_" + k for k in shapes) + " };"]
         out += table("uint8_t", "shape_kind", (shapes.index(next((SHAPES[c] for c in self.states.classes[b] if c in SHAPES), "FIXED")) for b in sorted(self.blocks, key=self.blocks.get)))
+        for name, c in (("fence_gate", "FenceGateBlock"), ("bars", "IronBarsBlock"), ("leaves", "LeavesBlock"), ("trapdoor", "TrapDoorBlock"), ("stairs", "StairBlock"), ("wall", "WallBlock"),
+                        ("door", "DoorBlock")):
+            out += [f"MCCUDA_HD bool block_is_{name}(int block) {{ return {self.is_in([i for n, i in self.blocks.items() if c in self.states.classes[n]], 'block')}; }}"]
+        solid = {b[:-7]: b for b in self.blocks if b.endswith("_concrete_powder")}
+        out += ["MCCUDA_HD int hardened(int powder) { return powder + " + str({self.blocks[k] - self.blocks[v] for k, v in solid.items()}.pop()) + "; }     // concrete"]
+        assert len({self.blocks[k] - self.blocks[v] for k, v in solid.items()}) == 1
         out += [f"MCCUDA_HD bool block_burns(int block) {{ return {self.is_in([i for i, r in enumerate(rows) if r[2]], 'block')}; }}"]
         return out + ["MCCUDA_HD bool same_plant(int a, int b) { return a == b || (plant_family(a) && plant_family(a) == plant_family(b)); }", ""]
 
@@ -665,6 +694,7 @@ class FeatureCompiler:
                     if name is not None:
                         cases.append((len(rows) - 1, name))
             first.append(len(rows))
+        pooled = [self.placed(f) for f in self.structures.features]
         args = "FeatureLevel& l, FeatureRandom& r, int f, Pos p"
         out = ["// Made by tools/compile_features.py from the game's data: do not edit", "#pragma once", "#include \"mccuda/features.hpp\"", "", "namespace mccuda {", "",
                "struct PlacedFeature { int index, step; uint64_t biomes[2]; };",
@@ -690,14 +720,20 @@ class FeatureCompiler:
         out += [f"MCCUDA_HD_FN bool part_{i}({args});" for i, _, _ in parts] + [""]
         for i, name, code in parts:
             out += [f"MCCUDA_HD_FN bool part_{i}({args}) {{" + (f"   // {name}" if name else ""), "    " + code.strip(), "}"]
+        out += ["", "// A decoration that is part of a building", "MCCUDA_HD_FN bool place_pool_feature(FeatureLevel& l, FeatureRandom& r, int id, Pos p) {", "    switch (id) {"]
+        out += [f"    case {i}: return {name}(l, r, -1, p);" for i, name in enumerate(pooled)] + ["    }", "    return false;", "}"]
         out += ["", f"MCCUDA_HD_FN void run_feature({args}) {{", "    switch (f) {"]
         out += [f"    case {i}: {name}(l, r, f, p); break;" for i, name in cases] + ["    }", "}", "", "} // namespace mccuda", ""]
         return "\n".join(out), [n for n, w in names if not w], missing
 
 
 def main(jar: str, biomes: list[str], states: States, order: list[str]) -> None:
+    from compile_structures import OUT_HPP as RULES_HPP, StructureCompiler
     c = FeatureCompiler(jar, biomes, states)
+    c.structures = StructureCompiler(c)
+    c.structures.write()
     text, left, missing = c.compile(order)
+    RULES_HPP.write_text(c.structures.rules(), encoding="utf-8", newline="\n")
     OUT_HPP.write_text(text, encoding="utf-8", newline="\n")
     SETS_HPP.write_text(c.sets_header(), encoding="utf-8", newline="\n")
     print(f"Compiled {text.count('    case ', text.index('void run_feature'))} decorations, {len(left)} left: " + ", ".join(f"{k} {v}" for k, v in missing.most_common()))

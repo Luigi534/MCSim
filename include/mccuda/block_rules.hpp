@@ -42,6 +42,17 @@ template <typename L> MCCUDA_HD bool on_plant_half(const L& l, int s, Pos p) {
     return state_block(b) == state_block(s) && state_get(b, P_HALF) == PropValue::HALF_LOWER;
 }
 
+// Where what a lever, a button or a bell hangs from is
+MCCUDA_HD int held_on_side(int s) {
+    int face = state_get(s, P_FACE);
+    return face == PropValue::FACE_CEILING ? UP : face == PropValue::FACE_FLOOR ? DOWN : opposite(state_get(s, P_FACING));
+}
+MCCUDA_HD int bell_side(int s) {
+    int how = state_get(s, P_ATTACHMENT);
+    return how == PropValue::ATTACHMENT_FLOOR ? DOWN : how == PropValue::ATTACHMENT_CEILING ? UP : state_get(s, P_FACING);
+}
+MCCUDA_HD bool holds_wire(int s) { return state_is(s, FACE_STURDY + UP) || state_block(s) == BlockId::HOPPER; }
+
 template <typename L> MCCUDA_HD_FN bool can_survive(const L& l, int s, Pos p) {
     int block = state_block(s), set = survive_set(block), b = l.at(below(p));
     switch (survive_kind(block)) {
@@ -130,6 +141,20 @@ template <typename L> MCCUDA_HD_FN bool can_survive(const L& l, int s, Pos p) {
             else if (!state_is(n, IS_AIR)) return false;
         }
         return one;
+    }
+    case SURVIVE_DOOR: return state_get(s, P_HALF) == PropValue::HALF_LOWER ? state_is(b, FACE_STURDY + UP) : state_block(b) == block;
+    case SURVIVE_BELL: { int d = bell_side(s); return d == UP ? state_is(l.at(above(p)), FACE_CENTER + DOWN) : sturdy(l, go(p, d), opposite(d)); }
+    case SURVIVE_ATTACHED: { int d = held_on_side(s); return sturdy(l, go(p, d), opposite(d)); }
+    case SURVIVE_OVER_SOLID: return state_is(b, IS_SOLID);
+    case SURVIVE_BESIDE_SOLID: return state_is(l.at(go(p, opposite(state_get(s, P_FACING)))), IS_SOLID);
+    case SURVIVE_UNDER_CENTER: return state_is(l.at(above(p)), FACE_CENTER + DOWN);
+    case SURVIVE_PLATE: return state_is(b, HOLDS_RIGID) || state_is(b, FACE_CENTER + UP);
+    case SURVIVE_ON_RIGID: return state_is(b, HOLDS_RIGID);
+    case SURVIVE_WIRE: return holds_wire(b);
+    case SURVIVE_PISTON_HEAD: {
+        int base = l.at(go(p, opposite(state_get(s, P_FACING)))), kind = state_block(base);
+        if (state_get(base, P_FACING) != state_get(s, P_FACING)) return false;
+        return kind == BlockId::MOVING_PISTON || (kind == (state_get(s, P_TYPE) == PropValue::TYPE_NORMAL ? BlockId::PISTON : BlockId::STICKY_PISTON) && state_get(base, P_EXTENDED) == 1);
     }
     case SURVIVE_LANTERN: { int d = state_get(s, P_HANGING) == 1 ? UP : DOWN; return state_is(l.at(go(p, d)), FACE_CENTER + opposite(d)); }
     }

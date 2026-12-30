@@ -2,6 +2,7 @@
 #include "mccuda/features.hpp"
 #include <algorithm>
 #include <atomic>
+#include <fstream>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -11,6 +12,17 @@ static const TerrainState& state(long long seed) {
     static std::unique_ptr<TerrainState> st;
     if (!st || st->seed != seed) { st = std::make_unique<TerrainState>(); terrain_init(*st, seed); }
     return *st;
+}
+// The buildings' pieces, from the file tools/compile_structures.py made
+static const StructureData& buildings() {
+    static std::vector<char> file;
+    static StructureData d;
+    if (!d.pieces) {
+        std::ifstream in("../build/structures.bin", std::ios::binary);
+        file.assign(std::istreambuf_iterator<char>(in), {});
+        if (file.empty() || !StructureData::view(d, file.data(), reinterpret_cast<const int32_t*>(file.data()))) { fprintf(stderr, "no build/structures.bin: run verify/update_worldgen.py\n"); abort(); }
+    }
+    return d;
 }
 template <typename F> static void share(int n, F&& f) {
     std::atomic<int> next{0};
@@ -75,8 +87,9 @@ __declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z
     std::vector<int16_t> h(static_cast<size_t>(all) * HEIGHT_KINDS * 256);
     std::vector<ChunkBiomes> kinds(all);
     auto work = std::make_unique<FeatureWork>();
+    auto pieces = std::make_unique<PieceWork>();
     feature_work(*work, st);
-    FeatureLevel l{&st, dim, x0 - 2, z0 - 2, wx, wz, d.low, d.height, d.sea, s.data(), h.data(), kinds.data(), work.get(), 0, 0, {}};
+    FeatureLevel l{&st, dim, x0 - 2, z0 - 2, wx, wz, d.low, d.height, d.sea, s.data(), h.data(), kinds.data(), work.get(), 0, 0, {}, &buildings(), pieces.get()};
     share(all, [&](auto next) {
         auto w = std::make_unique<TerrainWork>();
         for (int i; (i = next()) >= 0;) {

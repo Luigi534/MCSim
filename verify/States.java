@@ -43,7 +43,32 @@ public class States {
         b[50] = f.is(net.minecraft.tags.FluidTags.WATER); b[51] = f.is(net.minecraft.tags.FluidTags.LAVA);
         long v = 0;
         for (int i = 0; i < b.length; i++) if (b[i]) v |= 1L << i;
+        // what placing a building asks
+        if (s.getBlock().hasDynamicShape()) v |= 1L << 60;
+        if (s.getBlock() instanceof EntityBlock e && e.newBlockEntity(o, s) instanceof net.minecraft.world.RandomizableContainer) v |= 1L << 61;
+        if (Block.isShapeFullBlock(s.getShape(w, o))) v |= 1L << 62;
+        if (s.getBlock() instanceof LiquidBlockContainer) v |= 1L << 63;
         return v | (long) s.getLightEmission() << 52 | (long) s.getLightDampening() << 56;
+    }
+
+    static boolean covers(VoxelShape above, VoxelShape part) { return !net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(part, above.getFaceShape(Direction.DOWN), BooleanOp.ONLY_FIRST); }
+
+    /** What fences, walls, wires and note blocks ask of the block beside, over or under them */
+    static long joins(BlockState s) {
+        var w = EmptyBlockGetter.INSTANCE;
+        var o = BlockPos.ZERO;
+        VoxelShape over = s.is(net.minecraft.tags.BlockTags.WALL_SIDE_SHAPE_OVERRIDE) ? s.getShape(w, o) : s.getCollisionShape(w, o);
+        var sides = net.minecraft.world.phys.shapes.Shapes.rotateHorizontal(Block.boxZ(2.0, 16.0, 0.0, 9.0));
+        long v = 0;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (covers(over, sides.get(d))) v |= 1L << d.ordinal() - 2;
+            if (s.shouldRedstoneWireConnectTo(w, o, d)) v |= 1L << d.ordinal() + 5;
+        }
+        if (covers(over, Block.column(2.0, 0.0, 16.0))) v |= 1L << 4;
+        if (s.isRedstoneConductor(w, o)) v |= 1L << 5;
+        if (s.shouldRedstoneWireConnectTo(w, o, null)) v |= 1L << 6;
+        if (s.instrument().worksAboveNoteBlock()) v |= 1L << 11;
+        return v | (long) s.instrument().ordinal() << 12;
     }
 
     @SuppressWarnings("unchecked")
@@ -68,6 +93,14 @@ public class States {
             out.add(flags.toString());
         }
         Files.write(jar, out);
+        // each state turned a quarter clockwise, mirrored left to right, mirrored front to back, and what it joins
+        List<String> turns = new ArrayList<>();
+        for (BlockState s : Block.BLOCK_STATE_REGISTRY) {
+            BlockState q = s.rotate(Rotation.CLOCKWISE_90);
+            if (s.rotate(Rotation.CLOCKWISE_180) != q.rotate(Rotation.CLOCKWISE_90) || s.rotate(Rotation.COUNTERCLOCKWISE_90) != q.rotate(Rotation.CLOCKWISE_180)) throw new IllegalStateException("odd turns: " + s);
+            turns.add(Block.getId(q) + " " + Block.getId(s.mirror(Mirror.LEFT_RIGHT)) + " " + Block.getId(s.mirror(Mirror.FRONT_BACK)) + " " + joins(s));
+        }
+        Files.write(Path.of(a[1] + ".turns"), turns);
         System.out.flush();
         Runtime.getRuntime().halt(0);
     }

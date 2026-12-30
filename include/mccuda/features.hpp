@@ -85,6 +85,8 @@ enum HeightKind { OCEAN_FLOOR_WG, WORLD_SURFACE_WG, OCEAN_FLOOR, WORLD_SURFACE, 
 constexpr int AIR_STATE = 0;
 
 struct FeatureWork;
+struct StructureData;
+struct PieceWork;
 
 // A rectangle of chunks being decorated, in the game's own block states. Heights: the first free y above the column; the two WG ones stay as
 // the ground left them.
@@ -98,6 +100,8 @@ struct FeatureLevel {
     FeatureWork* work;
     int cx, cz;                                 // the chunk whose turn it is: it writes there and in the eight around
     RegionRandom own;
+    const StructureData* made = nullptr;        // what buildings are made of
+    PieceWork* pieces = nullptr;
 
     MCCUDA_HD int chunk(int x, int z) const { return ((z >> 4) - z0) * nx + (x >> 4) - x0; }
     MCCUDA_HD bool known(int x, int z) const { int a = (x >> 4) - x0, b = (z >> 4) - z0; return a >= 0 && b >= 0 && a < nx && b < nz; }
@@ -271,7 +275,9 @@ MCCUDA_HD_FN bool place_scattered_ore(FeatureLevel& l, FeatureRandom& r, Pos o, 
 #include "mccuda/feature_kinds.hpp"
 #include "mccuda/shape_rules.hpp"
 #include "mccuda/trees.hpp"
+#include "mccuda/templates.hpp"
 #include "mccuda/generated/feature_table.hpp"
+#include "mccuda/generated/structure_rules.hpp"
 
 namespace mccuda {
 

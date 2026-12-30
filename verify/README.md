@@ -49,9 +49,9 @@ The ground of a seed (stone, water, lava, caves, canyons, ore veins, surface, ba
 buildings): every one of the 54 density functions is the game's to the last bit, and in 2,052 chunks of the overworld that go through
 every biome of it (two seeds), 270 of the Nether and the End, and 576 made on the card, every block and every biome is the game's.
 
-Ores, dirt, gravel, granite and the like, 61 of the game's 239 decorations: in 477 chunks that go through every biome of the overworld
-and 216 of the Nether, all 2.7 million blocks they add are the game's. What a decoration does near the edge of a chunk depends on which
-chunk the game decorates first, which changes from one run of the game to the next; both sides are given the same order here.
+All of the game's 239 decorations (ores, trees, plants, geodes, dungeons, fossils, wells, snow and ice...): in 486 chunks that go through every
+biome of the overworld, 54 of the Nether and 72 of the End, every block state is the same. The pieces some of them are made of are Mojang's: they
+are converted from your own copy of the game into build/structures.bin by verify/update_worldgen.py, and never kept in this repository.
 
 Covered: walking, sprinting, sneaking, jumping, stepping up, crawling, swimming, lava, fall damage, freezing, and slabs, stairs and their corners, snow, ice,
 slime, honey, soul sand, mud, beds, powder snow, cobwebs, berries, ladders, vines, fences, gates, walls, panes, doors, trapdoors, bamboo, cactus,
@@ -71,6 +71,6 @@ status effects, armor, the enchantments of armor, and elytra.
 - [ ] the limits of the world: top, bottom, the void
 - [x] the same seed gives the same ground: terrain, biomes, caves, in the overworld, the Nether and the End
 - [x] the same seed gives the same ores
-- [ ] the same seed gives the same trees, plants, dungeons, geodes, snow and ice (178 decorations left)
+- [x] the same seed gives the same trees, plants, dungeons, geodes, snow and ice
 - [ ] the same seed gives the same mineshafts, villages and other structures
 - [ ] the simulator's own worlds made with this generator (they still use the old one)

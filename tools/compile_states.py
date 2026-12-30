@@ -32,6 +32,8 @@ class States:
             self.classes[name] = classes.split(",")
             self.props[name] = [(p.split("=")[0], p.split("=")[1].split(",")) for p in props.split(";") if p]
             self.flags += [int(f, 16) for f in flags.split()]
+        # turned a quarter clockwise, mirrored left to right, front to back; what it joins
+        self.turns = [tuple(map(int, l.split())) for l in Path(str(dump) + ".turns").read_text().splitlines()]
 
     def of(self, s) -> int:
         """The number of a state written as in the game's data"""
@@ -100,12 +102,23 @@ def main(dump: Path | str) -> States:
     owner = [s.ids[n] for i in range(len(s.flags)) for n in [s.read(i)[0]]]
     out = ["// Made by tools/compile_states.py from the live game: do not edit", "#pragma once", "#include <cstdint>", "", "namespace mccuda {", "",
            f"constexpr int BLOCK_STATES = {len(s.flags)};", "enum StateFlag : uint8_t {"]
-    out += ["    " + ", ".join(f"IS_{f} = {i}" for i, f in enumerate(FLAGS)) + ",", "    " + ", ".join(f"FACE_{f} = {i}" for f, i in FACES.items()) + ", IS_RANDOM_TICKED = 40, IS_SOLID_RENDER = 41, HOLDS_RIGID = 48, HAS_BLOCK_ENTITY = 49, IS_WET = 50, IS_MOLTEN = 51", "};",
+    out += ["    " + ", ".join(f"IS_{f} = {i}" for i, f in enumerate(FLAGS)) + ",", "    " + ", ".join(f"FACE_{f} = {i}" for f, i in FACES.items()) + ", IS_RANDOM_TICKED = 40, IS_SOLID_RENDER = 41, HOLDS_RIGID = 48, HAS_BLOCK_ENTITY = 49, IS_WET = 50, IS_MOLTEN = 51,",
+            "    // block has a dynamic shape, a container with loot, an outline that fills the block, room for a liquid",
+            "    IS_DYNAMIC = 60, IS_LOOT_CONTAINER = 61, IS_OUTLINE_FULL = 62, HOLDS_LIQUID = 63", "};",
+            "// WALL_UNDER + side - 2: a wall under it is tall on that side; WIRE_BESIDE + side (from 2): a redstone wire going that way joins it",
+            "enum StateJoin : uint8_t { WALL_UNDER = 0, WALL_POST_UNDER = 4, IS_CONDUCTOR = 5, WIRE_ABOVE_OR_BELOW = 6, WIRE_BESIDE = 5, NOTE_ABOVE = 11, NOTE = 12 };",
             "enum BlockProp : uint8_t { " + ", ".join(f"P_{p.upper()}" for p in props) + " };", "enum Facing : int { " + ", ".join(f.upper() for f in FACING) + " };",
             "enum Axis : int { AXIS_X, AXIS_Y, AXIS_Z };", "namespace PropValue {"]
     out += ["    enum { " + ", ".join(f"{p.upper()}_{w.upper()} = {i}" for w, i in v.items()) + " };" for p, v in words.items()] + ["}", ""]
     out += table("uint16_t", "state_block", owner) + table("uint8_t", "state_meta", (encode_block_meta(*s.read(i)) for i in range(len(s.flags))))
     out += table("uint16_t", "state_flag_row", (palette[f] for f in s.flags)) + table("uint64_t", "state_flag_rows", (f"{f:#x}ull" for f in palette), 8)
+    joins = {f: i for i, f in enumerate(dict.fromkeys(t[3] for t in s.turns))}
+    out += table("uint8_t", "state_join_row", (joins[t[3]] for t in s.turns)) + table("uint32_t", "state_join_rows", joins)
+    for i, n in enumerate(("clockwise", "left_right", "front_back")):       # as a step from the state itself: few of them
+        steps = {f: k for k, f in enumerate(dict.fromkeys(t[i] - j for j, t in enumerate(s.turns)))}
+        out += table("uint8_t", f"state_{n}_row", (steps[t[i] - j] for j, t in enumerate(s.turns))) + table("int16_t", f"state_{n}_step", steps)
+        assert len(steps) < 256
+    assert len(joins) < 256
     out += table("uint16_t", "block_first_state", (s.first[n] for n in names)) + table("uint16_t", "block_state", (s.default[n] for n in names))
     out += table("uint16_t", "block_prop_at", at)
     out += ["struct BlockPropRow { uint8_t prop; uint8_t values; uint8_t kind; uint16_t step; };"]

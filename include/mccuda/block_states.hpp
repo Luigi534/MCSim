@@ -32,6 +32,17 @@ MCCUDA_HD_FN int state_with(int s, BlockProp p, int v) {
     }
     return s;
 }
+MCCUDA_HD bool state_joins(int s, int how) { return state_join_rows(state_join_row(s)) >> how & 1; }
+MCCUDA_HD int state_note(int s) { return static_cast<int>(state_join_rows(state_join_row(s)) >> NOTE); }
+
+// A building's rotation counts quarters clockwise; its mirror comes first
+enum Mirror : int { MIRROR_NONE, MIRROR_LEFT_RIGHT, MIRROR_FRONT_BACK };
+MCCUDA_HD int state_turned(int s, int mirror, int quarters) {
+    if (mirror == MIRROR_LEFT_RIGHT) s += state_left_right_step(state_left_right_row(s));
+    if (mirror == MIRROR_FRONT_BACK) s += state_front_back_step(state_front_back_row(s));
+    for (int i = 0; i < quarters; i++) s += state_clockwise_step(state_clockwise_row(s));
+    return s;
+}
 MCCUDA_HD bool state_has(int s, BlockProp p) { return state_get(s, p) >= 0; }
 
 } // namespace mccuda
