@@ -29,6 +29,7 @@ def main():
     p.add_argument("--only", default=""); p.add_argument("--biomes", default="", help="spots in these biomes")
     p.add_argument("--part", type=int, default=0); p.add_argument("--parts", type=int, default=1, help="only one spot out of so many, to share the work")
     a = p.parse_args()
+    os.chdir(game.HERE)         # world_cpu.cpp reads ../build/structures.bin
     dll = ctypes.CDLL(os.path.abspath(os.path.join(game.WORK, "world_cpu.dll")))
     dll.world_feature_name.restype = dll.world_biome_name.restype = ctypes.c_char_p
     features, kinds = [], []
