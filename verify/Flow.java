@@ -22,6 +22,7 @@ public class Flow {
         ServerLevel level = server.overworld();
         level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, 0, server);
         level.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
+        level.getGameRules().set(GameRules.BLOCK_DROPS, false, server);    // a dropped item that catches fire in lava melts powder snow, on a throw of the die
         ByteBuffer in = ByteBuffer.wrap(Files.readAllBytes(Path.of(a[0]))).order(ByteOrder.LITTLE_ENDIAN);
         int n = in.getInt(), ticks = in.getInt(), sx = in.getInt(), sy = in.getInt(), sz = in.getInt(), per = in.getInt();
         byte[] text = new byte[in.getInt()];
