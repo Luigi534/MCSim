@@ -98,10 +98,10 @@ MCCUDA_HD ItemStack make_stack(uint16_t id, uint8_t cnt = 1, uint16_t dmg = 0) {
 
 struct PlayerState {
     // Kinematics
-    float    x, y, z;
-    float    vx, vy, vz;
+    double   x, y, z;
+    double   vx, vy, vz;
     float    yaw, pitch;
-    float    fall_distance;
+    double   fall_distance;
     float    step_bob;
 
     // Flags & Pose
@@ -119,6 +119,15 @@ struct PlayerState {
     uint8_t  vertical_collision;
     uint8_t  blocking_shield;
     uint8_t  crossbow_charged;
+
+    // What the body carries from one tick to the next (player_body.hpp)
+    uint8_t  pose;              // 0 standing, 1 crouching, 2 flat (swimming, crawling, gliding)
+    uint8_t  held_shift, held_jump;
+    uint8_t  minor_collision;   // brushed a wall: does not stop a sprint
+    uint8_t  in_powder_snow;
+    uint8_t  has_support, support_none;
+    int32_t  support_x, support_y, support_z; // the block that carries it
+    float    stuck_x, stuck_y, stuck_z;       // cobweb, berries, powder snow: the next move times this
 
     // Vitals & Timers
     float    health;
@@ -175,6 +184,8 @@ struct PlayerState {
     // Status Effects
     uint16_t effect_ticks[mc::EFF_NUM];
     uint8_t  effect_amp[mc::EFF_NUM];
+    uint8_t  soul_speed_on;                  // Soul Speed took hold at the last change of block
+    int32_t  last_x, last_y, last_z;         // the block the body was in, for that
 
     // Full Minecraft Inventory: 36 slots + 4 armor + 1 offhand + 12-slot persistent Ender Chest
     ItemStack inv[mc::INV_SLOTS];

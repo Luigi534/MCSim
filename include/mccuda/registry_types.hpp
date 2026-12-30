@@ -95,6 +95,7 @@ constexpr uint32_t BF_ORE            = 1u << 12;
 constexpr uint32_t BF_INTERACTABLE   = 1u << 13;
 constexpr uint32_t BF_SKY_BLOCKING   = 1u << 14;
 constexpr uint32_t BF_INDESTRUCTIBLE = 1u << 15;
+constexpr uint32_t BF_CHOKES         = 1u << 16; // BlockState.isSuffocating
 
 // Item property bitflags
 constexpr uint32_t IF_FOOD            = 1u << 0;
@@ -317,7 +318,7 @@ struct BlockProps {
     uint8_t  min_tier;
     uint8_t  shape_class;
     uint8_t  behavior_class;
-    uint8_t  _pad;
+    uint8_t  shape_kind; // ShapeKind (block_shapes.hpp)
 };
 
 struct ItemProps {

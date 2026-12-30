@@ -1295,9 +1295,10 @@ MCCUDA_HD_FN void step_player_block_and_item_interactions(
                     // Ensure placed solid block does not overlap player AABB
                     float ph = p.sneaking ? mc::PLAYER_HEIGHT_CROUCHING : mc::PLAYER_HEIGHT_STANDING;
                     AABB pbox = AABB::from_entity(p.x, p.y, p.z, mc::PLAYER_WIDTH, ph);
-                    AABB bbox;
-                    bool overlap = get_block_collision_box(reg.blocks[hp.place_block_id], 0, px, py, pz, bbox) &&
-                                   pbox.intersects(bbox);
+                    AABB bbox[MAX_BOXES];
+                    bool overlap = false;
+                    for (int i = BlockShapes{pool, delta, reg}.boxes(hp.place_block_id, 0, px, py, pz, bbox) - 1; i >= 0; --i)
+                        overlap |= pbox.intersects(bbox[i].move(static_cast<float>(px), static_cast<float>(py), static_cast<float>(pz)));
                     if (!overlap) {
                         world_set_block(pool, delta, px, py, pz, hp.place_block_id, 0);
                         world_notify_neighbors(pool, delta, reg, px, py, pz);

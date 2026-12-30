@@ -191,11 +191,27 @@ def encode_block_meta(block_name: str, props: dict[str, str], loot_id: int = 0) 
             meta |= 1
         fmap = {"west": 0, "east": 1, "north": 2, "south": 3}
         meta |= fmap.get(props.get("facing", "west"), 0) << 1
+        if props.get("hinge") == "right":
+            meta |= 8
     elif short.endswith("_trapdoor"):
         if props.get("open") == "true":
             meta |= 1
         if props.get("half") == "top":
             meta |= 2
+        meta |= {"east": 0, "west": 1, "south": 2, "north": 3}.get(props.get("facing", "north"), 3) << 2
+    elif short.endswith("_fence_gate"):
+        meta |= {"east": 0, "west": 1, "south": 2, "north": 3}.get(props.get("facing", "north"), 3) | (4 if props.get("open") == "true" else 0)
+    elif short in ("ladder", "hopper", "grindstone", "bell") or short.endswith(("anvil", "_bed", "_shelf", "_wall_skull", "_wall_head", "_wall_hanging_sign")):
+        # 0=east, 1=west, 2=south, 3=north, 4=down (hopper)
+        meta |= {"east": 0, "west": 1, "south": 2, "north": 3, "down": 4}.get(props.get("facing", "north"), 3)
+    elif short.endswith(("chain", "candle")) or short in ("sea_pickle",):
+        meta |= {"x": 1, "z": 2}.get(props.get("axis", "y"), 0) if "axis" in props else int(props.get("candles", props.get("pickles", 1))) - 1
+    elif short.endswith("lantern") and "hanging" in props:
+        meta |= props["hanging"] == "true"
+    elif short.endswith("campfire"):
+        meta |= props.get("lit") == "false"
+    elif short == "cake":
+        meta |= int(props.get("bites", 0))
     elif short in ("chest", "trapped_chest", "barrel"):
         fmap = {"north": 0, "south": 1, "east": 2, "west": 3}
         meta |= fmap.get(props.get("facing", "north"), 0)
