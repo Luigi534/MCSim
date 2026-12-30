@@ -13,7 +13,7 @@ def main():
 
 
 def compile_all(tables):
-    os.environ["MCSIM_JAR"] = game.classpath().split(";")[0]
+    os.environ["MCSIM_JAR"] = game.classpath().split(os.pathsep)[0]
     sys.path.insert(0, os.path.join(game.HERE, "..", "tools"))
     import compile_terrain, compile_features, compile_states
     names = open(tables + ".names").read().split()

@@ -26,6 +26,9 @@ game test server and drives a real `Player` through its real tick. Nothing of th
       --only a,b       only these decorations
     python verify\density.py 3000 k        every density function of the game at random points, to the last bit
 
+On Linux, processor only: `sh verify/build.sh`, unzip the server jar from Mojang and point `MCSIM_BUNDLE` at it (and `MCSIM_JDK`
+at a JDK 25); the scripts then take `--cpu`. No gradle needed.
+
 `game.py` finds the game's jar and libraries, and needs a JDK 25 (set `MCSIM_JDK` if it is elsewhere, and `GRADLE_USER_HOME` if the gradle cache is not in `~/.gradle`).
 
 After a new version of the game, `python verify\update_registries.py` makes every table again from the game itself: blocks, items, entities, recipes,
