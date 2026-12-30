@@ -1,7 +1,7 @@
 #pragma once
 // Where the game may start a structure: for every structure set of 26.4.1, whether a chunk is one of its chunks. This is the grid of the
 // game's data (data/minecraft/worldgen/structure_set), before the biome and the ground say which structure, if any, is built there.
-// The strongholds, placed in rings around the origin by a search of the biomes, are not here yet.
+// The strongholds, placed in rings around the origin by a search of the biomes, are in strongholds.hpp.
 #include "mccuda/noise_primitives.hpp"
 
 namespace mccuda {

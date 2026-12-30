@@ -137,6 +137,9 @@ public class World {
                 for (var set : sets.listElements().toList())
                     for (int cz = z0; cz < z0 + nz; cz++) for (int cx = x0; cx < x0 + nx; cx++)
                         if (set.value().placement().isStructureChunk(state, cx, cz)) out.add(set.key().identifier().getPath() + " " + cx + " " + cz);
+                for (var set : sets.listElements().toList())
+                    if (set.value().placement() instanceof net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement rings)
+                        for (var c : state.getRingPositionsFor(rings)) out.add("ring " + c.x() + " " + c.z());
                 Files.write(Path.of(j[1]), out);
             } else if (j[0].equals("tables")) {
                 List<String> all = new ArrayList<>();

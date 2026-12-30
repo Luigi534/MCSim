@@ -18,10 +18,13 @@ def main():
     jobs = ["seed %d true" % a.seed] + ["placement %s-%d %d %d %d %d" % (base, i, x, z, a.size, a.size) for i, (x, z) in enumerate(corners)]
     open(base + ".jobs", "w").write("\n".join(jobs))
     game.oracle(base + ".jobs", "-", "World")
-    real, mine, unknown = {}, {}, set()
+    real, mine, unknown, rings = {}, {}, set(), set()
     for i, (x0, z0) in enumerate(corners):
         for line in open("%s-%d" % (base, i)):
             name, x, z = line.split()
+            if name == "ring":
+                rings.add((int(x), int(z))); continue
+            if name == "strongholds": continue          # the same, where a box meets one
             if name in sets: real.setdefault(name, set()).add((int(x), int(z)))
             else: unknown.add(name)
         for k, name in enumerate(sets):
@@ -34,6 +37,11 @@ def main():
         g, m = real.get(name, set()), mine.get(name, set())
         wrong += len(g ^ m)
         print("%-20s %8d %8d %8d %8d" % (name, len(g), len(m), len(g - m), len(m - g)))
+    held = np.zeros((128, 2), np.int32)
+    dll.world_strongholds(ctypes.c_longlong(a.seed), held.ctypes.data_as(ctypes.c_void_p))
+    held = set((int(x), int(z)) for x, z in held)
+    wrong += len(rings ^ held)
+    print("%-20s %8d %8d %8d %8d" % ("strongholds", len(rings), len(held), len(rings - held), len(held - rings)))
     print("chunks in disagreement: %d; not ported: %s" % (wrong, ", ".join(sorted(unknown)) or "none"))
 
 

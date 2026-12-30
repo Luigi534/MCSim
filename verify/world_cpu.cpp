@@ -1,5 +1,6 @@
 // World generation on the processor, for the verifier: densities at given points, whole chunks
 #include "mccuda/structure_placement.hpp"
+#include "mccuda/strongholds.hpp"
 #include "mccuda/features.hpp"
 #include <algorithm>
 #include <atomic>
@@ -80,6 +81,15 @@ __declspec(dllexport) void world_structure_chunks(long long seed, int set, int x
     share(nz, [&](auto next) {
         for (int k; (k = next()) >= 0;) for (int i = 0; i < nx; i++) out[k * nx + i] = structure_chunk(set, seed, x0 + i, z0 + k);
     });
+}
+
+// out: the chunk x, z of each of the 128
+__declspec(dllexport) void world_strongholds(long long seed, int* out) {
+    const TerrainState& st = state(seed);
+    int block[STRONGHOLDS][2];
+    std::vector<LegacyRandomSource> dice(STRONGHOLDS);
+    stronghold_rings(seed, block, dice.data());
+    share(STRONGHOLDS, [&](auto next) { for (int i; (i = next()) >= 0;) stronghold_near(st, block[i][0], block[i][1], dice[i], out[2 * i], out[2 * i + 1]); });
 }
 
 __declspec(dllexport) const char* world_feature_name(int i) { return feature_name(i); }
