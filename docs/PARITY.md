@@ -11,7 +11,7 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 | Décorations | `features.py --biomes all --spots 1`, même graine | 1575 chunks sur 1575 identiques, 239 décorations | bon |
 | Fonctions de densité | `density.py 3000 1` | identiques | bon |
 | Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
-| Structures : où le jeu peut en commencer | `structures.py` (3 zones de 400×400 chunks), 4 graines | les 20 grilles sans aucun chunk d’écart sur 2 graines ; les 128 forteresses de l’End (strongholds) exactes sur 4 graines | bon |
+| Structures : où le jeu peut en commencer | `structures.py` (3 zones de 400×400 chunks), 4 graines | aucun chunk d’écart sur les 20 grilles ni sur les 128 forteresses (strongholds) | bon |
 | Structures : laquelle est construite (biome, hauteur), puis ses blocs | | | pas fait |
 | Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
 | Minage, pose, butin, recettes | | | pas comparé |
