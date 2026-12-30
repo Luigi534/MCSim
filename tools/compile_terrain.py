@@ -132,7 +132,7 @@ def main(tables: str, biomes: list[str]) -> None:
     climate = {}
     for b in c.biomes:
         j = json.loads(nr.zf.read(f"data/minecraft/worldgen/biome/{b}.json"))
-        climate[b] = (j["temperature"], j.get("temperature_modifier", "none") == "frozen")
+        climate[b] = (j["temperature"], j.get("temperature_modifier", "none") == "frozen", j["has_precipitation"])
     trees, lines, at = {}, Path(tables).read_text().splitlines(), 0
     while at < len(lines):
         name, count = lines[at].split()
@@ -151,6 +151,7 @@ def main(tables: str, biomes: list[str]) -> None:
     out += ["    " + ", ".join(b.upper() for b in c.biomes) + ", COUNT", "};",
             f"MCCUDA_HD float temperature(int b) {{ constexpr float t[] = {{{', '.join(_f32(climate[b][0]) for b in c.biomes)}}}; return t[b]; }}",
             f"MCCUDA_HD bool patchy_ice(int b) {{ return {' || '.join('b == ' + b.upper() for b in c.biomes if climate[b][1])}; }}",
+            f"MCCUDA_HD bool rains(int b) {{ constexpr bool t[] = {{{', '.join(str(climate[b][2]).lower() for b in c.biomes)}}}; return t[b]; }}   // or snows",
             "inline const char* name(int b) { static const char* const n[] = {" + ", ".join(f'"{b}"' for b in c.biomes) + "}; return b < COUNT ? n[b] : nullptr; }",
             "}", "",
             "// The game's search tree, a node before its children: box of the seven climate values, where the node after it starts, biome (-1: has children)",

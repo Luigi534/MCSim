@@ -1,17 +1,25 @@
 """Chunks with their decorations (ores, trees, plants...), the real game's against MCSim's, block by block.
 Both sides decorate the same chunks in the same order, with the decorations MCSim has.
 python features.py [--seed N] [--size 5] [--spots 4] [--dim overworld,nether,end] [--only names] [--each] [--show 8]"""
-import argparse, collections, ctypes, os, sys, re
+import argparse, collections, ctypes, os, re, sys
 import numpy as np
-import game, scenes
+import game
 from terrain import DIMS
 sys.path.insert(0, os.path.join(game.HERE, "..", "tools"))
-from jigsaw_nbt import encode_block_meta
+from compile_states import States
 
 
-def meaning(state, blocks):
+def number(state, states):
     name, _, props = state.replace("minecraft:", "").rstrip("]").partition("[")
-    return blocks[name], encode_block_meta(name, dict(p.split("=") for p in props.split(",") if p))
+    return states.of({"id": name, "properties": dict(p.split("=") for p in props.split(",") if p)})
+
+
+def label(state, states):
+    """A state as the game writes it, without what is as usual"""
+    name, props = states.read(state)
+    usual = states.read(states.default[name])[1]
+    odd = ",".join("%s=%s" % (k, v) for k, v in props.items() if usual[k] != v)
+    return name + ("[%s]" % odd if odd else "")
 
 
 def main():
@@ -30,8 +38,8 @@ def main():
     only = np.zeros(len(features) // 64 + 1, "<u8")
     for i, w in enumerate(mine):
         if w: only[i // 64] |= np.uint64(1) << np.uint64(i % 64)
-    blocks = scenes.ids()
-    names = {v: k for k, v in blocks.items()}
+    known = States(os.path.join(game.WORK, "states.txt"))
+    ground_state = np.array([known.default[n] for n in sorted(known.ids, key=known.ids.get)], np.uint16)
     r = np.random.default_rng(a.seed & 0xFFFFFFFF)
     base = os.path.abspath(os.path.join(game.WORK, "features-%d" % os.getpid()))
     open(base + ".only", "w").write("\n".join("minecraft:" + f for f, w in zip(features, mine) if w))
@@ -60,21 +68,19 @@ def main():
     game.oracle(base + ".jobs", "-", "World")
     total, wrong, where = collections.defaultdict(lambda: np.zeros(4)), collections.defaultdict(collections.Counter), {}
     for dim, x, z, f in plan:
-        number, _, low, height = DIMS[dim]
+        which, _, low, height = DIMS[dim]
         chunks, cells = a.size * a.size, 256 * height
         raw = np.fromfile(f, "<u2").reshape(chunks, -1)[:, :cells]
-        states = open(f + ".names").read().split()
-        ids = np.array([b + (m << 16) for b, m in (meaning(s, blocks) for s in states)], np.uint32)
-        real = ids[raw]
-        b, m = np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint8)
-        dll.world_decorated(ctypes.c_longlong(a.seed), number, x, z, a.size, a.size, ptr(only), ptr(b), ptr(m))
-        ours = b | m.astype(np.uint32) << 16
-        ground = np.zeros_like(b); biomes = np.zeros_like(m)
-        dll.world_terrain(ctypes.c_longlong(a.seed), number, x, z, a.size, a.size, ptr(ground), ptr(biomes))
+        real = np.array([number(s, known) for s in open(f + ".names").read().split()], np.uint16)[raw]
+        ours, ground, biomes = np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint8)
+        short = dll.world_decorated(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(only), ptr(ours))
+        if short: print("LISTS TOO SHORT %d times" % short)
+        dll.world_terrain(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(ground), ptr(biomes))
+        ground = ground_state[ground]
         bad, added = real != ours, (real != ground) | (ours != ground)
         total[dim] += [bad.sum(), added.sum(), (bad.sum(1) == 0).sum(), chunks]
         for i, k in zip(*np.nonzero(bad)):
-            pair = tuple("%s%s" % (names[int(v[i, k]) & 0xFFFF], "" if v[i, k] < 65536 else "/%d" % (v[i, k] >> 16)) for v in (real, ours))
+            pair = tuple(label(int(v[i, k]), known) for v in (real, ours))
             wrong[dim][pair] += 1
             where.setdefault((dim, pair), (int((x + i % a.size) * 16 + k % 16), int(low + k // 256), int((z + i // a.size) * 16 + k // 16 % 16)))
         for end in ("", ".names"): os.remove(f + end)

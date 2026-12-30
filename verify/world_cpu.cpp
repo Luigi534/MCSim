@@ -64,30 +64,31 @@ __declspec(dllexport) void world_terrain(long long seed, int dim, int x0, int z0
 __declspec(dllexport) const char* world_feature_name(int i) { return feature_name(i); }
 __declspec(dllexport) int world_feature_written(int i) { return feature_written(i); }
 
-// The chunks once they and their neighbours are decorated one after the other, along x, then z. only: a bit for each decoration, or null
-__declspec(dllexport) void world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* blocks, unsigned char* metas) {
+// The chunks once they and their neighbours are decorated one after the other, along x, then z, in the game's own block states.
+// only: a bit for each decoration, or null. Gives how many of its lists were too short: must be 0
+__declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* states) {
     const TerrainState& st = state(seed);
     Dimension d = dimension(dim);
     int wx = nx + 4, wz = nz + 4, all = wx * wz;
     size_t size = 256 * d.height;
-    std::vector<uint16_t> b(size * all);
-    std::vector<uint8_t> m(size * all);
+    std::vector<uint16_t> s(size * all);
     std::vector<int16_t> h(static_cast<size_t>(all) * HEIGHT_KINDS * 256);
     std::vector<ChunkBiomes> kinds(all);
-    FeatureLevel l{&st, dim, x0 - 2, z0 - 2, wx, wz, d.low, d.height, d.sea, b.data(), m.data(), h.data(), kinds.data(), 0, 0};
+    auto work = std::make_unique<FeatureWork>();
+    feature_work(*work, st);
+    FeatureLevel l{&st, dim, x0 - 2, z0 - 2, wx, wz, d.low, d.height, d.sea, s.data(), h.data(), kinds.data(), work.get(), 0, 0, {}};
     share(all, [&](auto next) {
         auto w = std::make_unique<TerrainWork>();
         for (int i; (i = next()) >= 0;) {
-            make_terrain(st, *w, dim, l.x0 + i % wx, l.z0 + i / wx, b.data() + i * size);
+            uint16_t* to = s.data() + i * size;
+            make_terrain(st, *w, dim, l.x0 + i % wx, l.z0 + i / wx, to);
+            for (size_t k = 0; k < size; k++) to[k] = block_state(to[k]);
             kinds[i] = *w;
-            feature_heights(l, i);
+            feature_ready(l, i);
         }
     });
     for (int z = 1; z < wz - 1; z++) for (int x = 1; x < wx - 1; x++) decorate_chunk(l, l.x0 + x, l.z0 + z, reinterpret_cast<const uint64_t*>(only));
-    for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) {
-        size_t from = ((z + 2) * wx + x + 2) * size, to = (z * nx + x) * size;
-        std::copy_n(b.data() + from, size, blocks + to);
-        std::copy_n(m.data() + from, size, metas + to);
-    }
+    for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) std::copy_n(s.data() + ((z + 2) * wx + x + 2) * size, size, states + (z * nx + x) * size);
+    return work->overflows;
 }
 }

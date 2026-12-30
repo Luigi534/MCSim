@@ -2,6 +2,9 @@
 // What Minecraft 26.4.1 adds to the ground of a chunk once its neighbours have theirs: ores, trees, plants... Each decoration has its own
 // random numbers, drawn in the game's order; the places and the lists come from the game's data (generated/feature_table.hpp).
 #include "mccuda/terrain.hpp"
+#include "mccuda/block_states.hpp"
+#include "mccuda/java_hash_set.hpp"
+#include "mccuda/generated/block_sets.hpp"
 
 namespace mccuda {
 
@@ -28,40 +31,97 @@ struct FeatureRandom {
         uint64_t a = next_long() | 1u, b = next_long() | 1u;
         return (static_cast<uint64_t>(static_cast<int64_t>(x0)) * a + static_cast<uint64_t>(static_cast<int64_t>(z0)) * b) ^ seed;
     }
+    MCCUDA_HD bool next_boolean() { return next(1) != 0; }
+    MCCUDA_HD float between_f(float low, float high) { return next_float() * (high - low) + low; }
+    MCCUDA_HD int direction() { return next_int(6); }
+    MCCUDA_HD int side();
+    // Two at a time, the second kept for the next call, even when a new seed comes in between
+    double kept = 0.0;
+    bool has_kept = false;
+    MCCUDA_HD_FN double next_gaussian() {
+        if (has_kept) { has_kept = false; return kept; }
+        double a, b, d;
+        do { a = 2.0 * next_double() - 1.0; b = 2.0 * next_double() - 1.0; d = a * a + b * b; } while (d >= 1.0 || d == 0.0);
+        double m = sqrt(-2.0 * log(d) / d);
+        kept = b * m; has_kept = true;
+        return a * m;
+    }
+    template <typename T> MCCUDA_HD void shuffle(T* list, int n) {
+        for (int i = n; i > 1; i--) { int k = next_int(i); T v = list[i - 1]; list[i - 1] = list[k]; list[k] = v; }
+    }
 };
 
-struct Pos { int x, y, z; };
+// The four sides in the order the game goes round them, and one of them at random
+MCCUDA_HD int side_of(int i) { constexpr int s[] = {NORTH, EAST, SOUTH, WEST}; return s[i]; }
+MCCUDA_HD int FeatureRandom::side() { return side_of(next_int(4)); }
+MCCUDA_HD int opposite(int d) { return d ^ 1; }
+MCCUDA_HD int clockwise(int d) { constexpr int s[] = {DOWN, UP, EAST, WEST, NORTH, SOUTH}; return s[d]; }
+MCCUDA_HD int counter_clockwise(int d) { return opposite(clockwise(d)); }
+MCCUDA_HD int axis_of(int d) { return d < 2 ? AXIS_Y : d < 4 ? AXIS_Z : AXIS_X; }
+MCCUDA_HD int step_x(int d) { return d == EAST ? 1 : d == WEST ? -1 : 0; }
+MCCUDA_HD int step_z(int d) { return d == SOUTH ? 1 : d == NORTH ? -1 : 0; }
+MCCUDA_HD int step_y(int d) { return d == UP ? 1 : d == DOWN ? -1 : 0; }
+MCCUDA_HD Pos go(Pos p, int d, int n = 1) { return {p.x + step_x(d) * n, p.y + step_y(d) * n, p.z + step_z(d) * n}; }
+MCCUDA_HD Pos off(Pos p, int x, int y, int z) { return {p.x + x, p.y + y, p.z + z}; }
+MCCUDA_HD BlockProp side_prop(int d) { constexpr BlockProp s[] = {P_DOWN, P_UP, P_NORTH, P_SOUTH, P_WEST, P_EAST}; return s[d]; }
 
 enum HeightKind { OCEAN_FLOOR_WG, WORLD_SURFACE_WG, OCEAN_FLOOR, WORLD_SURFACE, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES, HEIGHT_KINDS };
 
-// A rectangle of chunks being decorated. Heights: the first free y above the column; the two WG ones stay as the ground left them.
+constexpr int AIR_STATE = 0;
+
+struct FeatureWork;
+
+// A rectangle of chunks being decorated, in the game's own block states. Heights: the first free y above the column; the two WG ones stay as
+// the ground left them.
 struct FeatureLevel {
     const TerrainState* t;
     int dim, x0, z0, nx, nz;                    // in chunks
     int low, height, sea;
-    uint16_t* blocks;                           // chunk after chunk (x first), [y][z][x] in each
-    uint8_t* metas;
+    uint16_t* states;                           // chunk after chunk (x first), [y][z][x] in each
     int16_t* heights;                           // [chunk][kind][z][x]
     ChunkBiomes* biomes;
+    FeatureWork* work;
     int cx, cz;                                 // the chunk whose turn it is: it writes there and in the eight around
+    Xoroshiro128PP own;                         // the random numbers of the region itself, apart from the decorations'
 
     MCCUDA_HD int chunk(int x, int z) const { return ((z >> 4) - z0) * nx + (x >> 4) - x0; }
+    MCCUDA_HD bool known(int x, int z) const { int a = (x >> 4) - x0, b = (z >> 4) - z0; return a >= 0 && b >= 0 && a < nx && b < nz; }
     MCCUDA_HD size_t index(int x, int y, int z) const { return (static_cast<size_t>(chunk(x, z)) * height + (y - low)) * 256 + (z & 15) * 16 + (x & 15); }
     MCCUDA_HD bool outside(int y) const { return y < low || y >= low + height; }
-    MCCUDA_HD uint16_t block(int x, int y, int z) const { return outside(y) ? static_cast<uint16_t>(BlockId::AIR) : blocks[index(x, y, z)]; }
+    MCCUDA_HD int top_y() const { return low + height - 1; }
+    MCCUDA_HD int at(Pos p) const { return outside(p.y) || !known(p.x, p.z) ? static_cast<int>(block_state(BlockId::VOID_AIR)) : states[index(p.x, p.y, p.z)]; }
+    MCCUDA_HD int block(Pos p) const { return state_block(at(p)); }
+    MCCUDA_HD bool is(Pos p, int flag) const { return state_is(at(p), flag); }
+    MCCUDA_HD bool air(Pos p) const { return is(p, IS_AIR); }
+    MCCUDA_HD bool in(Pos p, int set) const { return block_in(set, block(p)); }
     MCCUDA_HD bool may_write(int x, int z) const { int a = (x >> 4) - cx, b = (z >> 4) - cz; return a >= -1 && a <= 1 && b >= -1 && b <= 1; }
-    MCCUDA_HD int top(HeightKind k, int x, int z) const { return heights[(chunk(x, z) * HEIGHT_KINDS + k) * 256 + (z & 15) * 16 + (x & 15)]; }
+    MCCUDA_HD int top(HeightKind k, int x, int z) const { return known(x, z) ? heights[(chunk(x, z) * HEIGHT_KINDS + k) * 256 + (z & 15) * 16 + (x & 15)] : low; }
     MCCUDA_HD int biome(Pos p) const {
         int y = p.y < low ? low : p.y >= low + height ? low + height - 1 : p.y;     // above the sky: as the last block
         return block_biome(*t, biomes[chunk(p.x, p.z)], p.x, y, p.z);
+    }
+    // Whether it may: a decoration reaches one chunk away and no further
+    MCCUDA_HD_FN bool set(Pos p, int state) {
+        if (!may_write(p.x, p.z)) return false;
+        if (outside(p.y)) return true;
+        states[index(p.x, p.y, p.z)] = static_cast<uint16_t>(state);
+        for (int k = 0; k < 4; k++) {
+            int16_t& h = heights[(chunk(p.x, p.z) * HEIGHT_KINDS + OCEAN_FLOOR + k) * 256 + (p.z & 15) * 16 + (p.x & 15)];
+            if (p.y <= h - 2) continue;
+            if (state_is(state, IS_TOP_OCEAN_FLOOR + k)) { if (p.y >= h) h = static_cast<int16_t>(p.y + 1); }
+            else if (h - 1 == p.y) {
+                int y = p.y - 1;
+                while (y >= low && !state_is(states[index(p.x, y, p.z)], IS_TOP_OCEAN_FLOOR + k)) y--;
+                h = static_cast<int16_t>(y + 1);
+            }
+        }
+        return true;
     }
 };
 
 MCCUDA_HD double lerp_d(double a, double from, double to) { return from + a * (to - from); }
 MCCUDA_HD int floor_i(double v) { return static_cast<int>(floor(v)); }
 MCCUDA_HD int ceil_i(double v) { return static_cast<int>(ceil(v)); }
-
-MCCUDA_HD bool is_air_block(uint16_t b) { return b == BlockId::AIR || b == BlockId::CAVE_AIR || b == BlockId::VOID_AIR; }
 
 MCCUDA_HD int clamp_i(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
 MCCUDA_HD int minus(FeatureRandom& r, int bound) { int a = r.next_int(bound); return a - r.next_int(bound); }
@@ -86,13 +146,11 @@ MCCUDA_HD int height_very_low(FeatureRandom& r, int low, int high, int inner) {
     return some_int(r, low, b - 1 + inner);
 }
 
-constexpr int NO_BLOCK = 0xFFFF;
-MCCUDA_HD_FN int ore_target(int list, uint16_t block, int y);     // what an ore puts in the place of a block, NO_BLOCK: nothing
+MCCUDA_HD_FN int ore_target(int list, int block, int y);          // what an ore puts in the place of a block, NO_STATE: nothing
 
 MCCUDA_HD bool ore_in_the_open(const FeatureLevel& l, FeatureRandom& r, float discard, int x, int y, int z) {
     if (discard <= 0.0f || (discard < 1.0f && r.next_float() >= discard)) return false;
-    return is_air_block(l.block(x, y - 1, z)) || is_air_block(l.block(x, y + 1, z)) || is_air_block(l.block(x, y, z - 1))
-        || is_air_block(l.block(x, y, z + 1)) || is_air_block(l.block(x - 1, y, z)) || is_air_block(l.block(x + 1, y, z));
+    return l.air({x, y - 1, z}) || l.air({x, y + 1, z}) || l.air({x, y, z - 1}) || l.air({x, y, z + 1}) || l.air({x - 1, y, z}) || l.air({x + 1, y, z});
 }
 
 // Whether it put anything
@@ -167,10 +225,9 @@ MCCUDA_HD_FN bool place_ore(FeatureLevel& l, FeatureRandom& r, Pos o, int list, 
         if (from[k] == 32767 || !l.may_write(x, z)) continue;
         for (int y = from[k]; y <= to[k]; y++) {
             size_t at = l.index(x, y, z);
-            int put = ore_target(list, l.blocks[at], y);
-            if (put == NO_BLOCK || ore_in_the_open(l, r, discard, x, y, z)) continue;
-            l.blocks[at] = static_cast<uint16_t>(put);
-            l.metas[at] = 0;
+            int put = ore_target(list, state_block(l.states[at]), y);
+            if (put == NO_STATE || ore_in_the_open(l, r, discard, x, y, z)) continue;
+            l.states[at] = static_cast<uint16_t>(put);      // straight into the chunk: heights are not told
             any = true;
         }
     }
@@ -186,33 +243,46 @@ MCCUDA_HD_FN bool place_scattered_ore(FeatureLevel& l, FeatureRandom& r, Pos o, 
         int d[3];
         for (int k = 0; k < 3; k++) { float a = r.next_float(); d[k] = java_round((a - r.next_float()) * far); }
         int x = o.x + d[0], y = o.y + d[1], z = o.z + d[2];
-        int put = ore_target(list, l.block(x, y, z), y);
-        if (put == NO_BLOCK || ore_in_the_open(l, r, discard, x, y, z) || l.outside(y) || !l.may_write(x, z)) continue;
-        size_t at = l.index(x, y, z);
-        l.blocks[at] = static_cast<uint16_t>(put);
-        l.metas[at] = 0;
+        int put = ore_target(list, l.block({x, y, z}), y);
+        if (put == NO_STATE || ore_in_the_open(l, r, discard, x, y, z)) continue;
+        l.set({x, y, z}, put);
     }
     return true;
 }
 
 } // namespace mccuda
 
+#include "mccuda/block_rules.hpp"
+#include "mccuda/feature_kinds.hpp"
 #include "mccuda/generated/feature_table.hpp"
 
 namespace mccuda {
 
-// Heights of a chunk as its ground is; called before anything is added
-MCCUDA_HD_FN void feature_heights(FeatureLevel& l, int chunk) {
+MCCUDA_HD int height_kinds(int state) {
+    int k = static_cast<int>(state_flags(state) >> IS_TOP_OCEAN_FLOOR & 15);
+    return (k & 3) | k << 2;        // OCEAN_FLOOR_WG and WORLD_SURFACE_WG ask the same as their final ones
+}
+
+// Heights of a chunk as its ground is, and its biomes; called before anything is added
+MCCUDA_HD_FN void feature_ready(FeatureLevel& l, int chunk) {
+    find_present(*l.t, l.biomes[chunk]);
     for (int c = 0; c < 256; c++) {
         int found = 0;
         int16_t* h = l.heights + chunk * HEIGHT_KINDS * 256 + c;
         for (int k = 0; k < HEIGHT_KINDS; k++) h[k * 256] = static_cast<int16_t>(l.low);
         for (int y = l.height - 1; y >= 0 && found != (1 << HEIGHT_KINDS) - 1; y--) {
-            int kinds = height_kinds(l.blocks[(static_cast<size_t>(chunk) * l.height + y) * 256 + c]) & ~found;
+            int kinds = height_kinds(l.states[(static_cast<size_t>(chunk) * l.height + y) * 256 + c]) & ~found;
             for (int k = 0; k < HEIGHT_KINDS; k++) if (kinds >> k & 1) h[k * 256] = static_cast<int16_t>(l.low + y + 1);
             found |= kinds;
         }
     }
+}
+
+MCCUDA_HD_FN void feature_work(FeatureWork& w, const TerrainState& t) {
+    Xoroshiro128PP r = t.ow_root.from_hash("minecraft:worldgen_region_random");
+    w.region = XoroshiroPositional::fork(r);
+    feature_noises(w, static_cast<uint64_t>(t.seed));
+    w.overflows = 0;
 }
 
 // only: a bit for each decoration that may run (all of them: 0)
@@ -221,11 +291,9 @@ MCCUDA_HD_FN void decorate_chunk(FeatureLevel& l, int cx, int cz, const uint64_t
     uint64_t near[2] = {0, 0};
     for (int z = cz - 1; z <= cz + 1; z++) for (int x = cx - 1; x <= cx + 1; x++) {
         const ChunkBiomes& b = l.biomes[(z - l.z0) * l.nx + x - l.x0];
-        for (int i = 1; i < 5; i++) for (int k = 1; k < 5; k++) for (int y = 1; y <= l.height / 4; y++) {
-            int v = b.biomes[(i * 6 + k) * 98 + y];
-            near[v >> 6] |= 1ull << (v & 63);
-        }
+        near[0] |= b.present[0]; near[1] |= b.present[1];
     }
+    l.own = random_at(l.work->region, cx * 16, 0, cz * 16);
     FeatureRandom r;
     uint64_t seed = r.decoration_seed(static_cast<uint64_t>(l.t->seed), cx * 16, cz * 16);
     for (int f = feature_first(l.dim); f < feature_first(l.dim + 1); f++) {

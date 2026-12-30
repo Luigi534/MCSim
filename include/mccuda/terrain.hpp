@@ -15,6 +15,7 @@ enum Ground : uint8_t { AIR_ = 0, SOLID_ = 1, WATER_ = 2, LAVA_ = 3, FLOWS = 0x8
 struct ChunkBiomes {
     int dim, cx, cz;                            // which chunk
     int16_t biomes[6 * 98 * 6];                 // one a 4x4x4, a margin of one around the chunk: [x][z][y]
+    uint64_t present[2];                        // a bit for each biome the chunk says it has (find_present): what may decorate around it
 };
 
 // Scratch space for one chunk
@@ -166,6 +167,32 @@ MCCUDA_HD_FN int block_biome(const TerrainState& t, const ChunkBiomes& w, int x,
         if (best > d) { best = d; m = i; }
     }
     return quart_biome(w, px + (m >> 2 & 1), py + (m >> 1 & 1), pz + (m & 1));
+}
+
+// The game lists the biomes of each 16 blocks of a chunk: those of its blocks, and that of the first 4x4x4 even if no block kept it
+MCCUDA_HD_FN void find_present(const TerrainState& t, ChunkBiomes& w) {
+    Dimension d = dimension(w.dim);
+    w.present[0] = w.present[1] = 0;
+    auto has = [&](int b) { return w.present[b >> 6] >> (b & 63) & 1; };
+    auto add = [&](int b) { w.present[b >> 6] |= 1ull << (b & 63); };
+    for (int section = 0; section < d.height / 16; section++) {
+        const int16_t* b = w.biomes + section * 4;      // from the 4x4x4 below the section
+        add(b[(1 * 6 + 1) * 98 + 1]);
+        for (int x = 0; x < 5; x++) for (int z = 0; z < 5; z++) for (int y = 0; y < 5; y++) {
+            int first = b[(x * 6 + z) * 98 + y];
+            bool same = true, known = has(first);
+            for (int i = 1; i < 8; i++) {
+                int v = b[((x + (i >> 2 & 1)) * 6 + z + (i & 1)) * 98 + y + (i >> 1 & 1)];
+                same &= v == first; known &= has(v) != 0;
+            }
+            if (known) continue;
+            if (same) { add(first); continue; }
+            auto from = [](int q) { return q == 0 ? 0 : q * 4 - 2; };
+            auto to = [](int q) { return q == 4 ? 16 : q * 4 + 2; };
+            for (int i = from(x); i < to(x); i++) for (int k = from(z); k < to(z); k++) for (int j = from(y); j < to(y); j++)
+                add(block_biome(t, w, w.cx * 16 + i, d.low + section * 16 + j, w.cz * 16 + k));
+        }
+    }
 }
 
 MCCUDA_HD int block_biome(const TerrainState& t, const TerrainWork& w, int x, int y, int z) { return block_biome(t, static_cast<const ChunkBiomes&>(w), x, y, z); }
