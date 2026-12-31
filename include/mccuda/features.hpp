@@ -102,6 +102,9 @@ struct FeatureLevel {
     RegionRandom own;
     const StructureData* made = nullptr;        // what buildings are made of
     PieceWork* pieces = nullptr;
+    // Structures of a step, placed in the chunk (cx, cz) before the decorations of that step (structure_blocks.hpp); null: none
+    void (*build)(FeatureLevel&, int step, uint64_t decoration_seed) = nullptr;
+    void* built = nullptr;
 
     MCCUDA_HD int chunk(int x, int z) const { return ((z >> 4) - z0) * nx + (x >> 4) - x0; }
     MCCUDA_HD bool known(int x, int z) const { int a = (x >> 4) - x0, b = (z >> 4) - z0; return a >= 0 && b >= 0 && a < nx && b < nz; }
@@ -321,12 +324,15 @@ MCCUDA_HD_FN void decorate_chunk(FeatureLevel& l, int cx, int cz, const uint64_t
     l.own = {l.dim != 0, random_at(l.work->region, cx * 16, 0, cz * 16), random_at(l.work->old_region, cx * 16, 0, cz * 16)};
     FeatureRandom r;
     uint64_t seed = r.decoration_seed(static_cast<uint64_t>(l.t->seed), cx * 16, cz * 16);
+    int step = 0;
     for (int f = feature_first(l.dim); f < feature_first(l.dim + 1); f++) {
         PlacedFeature p = placed_feature(f);
+        for (; l.build && step <= p.step; step++) l.build(l, step, seed);
         if ((only && !(only[f >> 6] >> (f & 63) & 1)) || !((near[0] & p.biomes[0]) | (near[1] & p.biomes[1]))) continue;
         r.set_seed(seed + p.index + 10000 * p.step);
         run_feature(l, r, f, {cx * 16, l.low, cz * 16});
     }
+    for (; l.build && step < 11; step++) l.build(l, step, seed);
 }
 
 } // namespace mccuda

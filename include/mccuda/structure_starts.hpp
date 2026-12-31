@@ -11,7 +11,7 @@
 namespace mccuda {
 
 struct BiomeMask { uint64_t low, high; bool has(int b) const { return (b < 64 ? low >> b : high >> (b - 64)) & 1; } };
-struct StructureInfo { const char* name; int kind; BiomeMask biomes; int pool, anchor, y, span, project, variant; };
+struct StructureInfo { const char* name; int kind; BiomeMask biomes; int pool, anchor, y, span, project, variant, step, index; };
 
 struct PortalSetup { int structure, place; float air, weight; };
 

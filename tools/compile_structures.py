@@ -95,9 +95,14 @@ class StructureCompiler:
                  "woodland_mansion", "mineshaft", "fortress", "nether_fossil", "end_city", "stronghold", "ruined_portal"]
         names = sorted(n[len(DATA) + 19:-5] for n in self.zf.namelist() if n.startswith(DATA + "worldgen/structure/") and n.endswith(".json"))
         mask = lambda s: "{0x%xull, 0x%xull}" % (sum(1 << i for i in s) & 2**64 - 1, sum(1 << i for i in s) >> 64)
-        rows = []
+        rows, in_step = [], {}
+        steps = ["raw_generation", "lakes", "local_modifications", "underground_structures", "surface_structures", "strongholds", "underground_ores",
+                 "underground_decoration", "fluid_springs", "vegetal_decoration", "top_layer_modification"]
         for n in names:
             d = self.c.data("worldgen/structure", n)
+            step = steps.index(d["step"])
+            index = in_step.get(step, 0)
+            in_step[step] = index + 1
             kind, pool, anchor, y, span, project = bare(d["type"]), -1, -1, 0, 1, 0
             if kind == "jigsaw":
                 pool = self.pool_id[bare(d["start_pool"])]
@@ -112,7 +117,7 @@ class StructureCompiler:
                 assert d.get("project_start_to_heightmap", "WORLD_SURFACE_WG") == "WORLD_SURFACE_WG"
                 project = int("project_start_to_heightmap" in d)
             variant = int(d.get("is_beached", False)) or int(d.get("mineshaft_type") == "mesa")
-            rows.append(f'    {{"{n}", START_{kinds.index(kind)}, {mask(self.biomes(d["biomes"], ids))}, {pool}, {anchor}, {y}, {span}, {project}, {variant}}},')
+            rows.append(f'    {{"{n}", START_{kinds.index(kind)}, {mask(self.biomes(d["biomes"], ids))}, {pool}, {anchor}, {y}, {span}, {project}, {variant}, {step}, {index}}},')
         sets = []
         for n in sorted(n[len(DATA) + 23:-5] for n in self.zf.namelist() if n.startswith(DATA + "worldgen/structure_set/") and n.endswith(".json")):
             members = self.c.data("worldgen/structure_set", n)["structures"]
@@ -131,6 +136,12 @@ class StructureCompiler:
             d = self.c.data("worldgen/structure", n)
             if bare(d["type"]) == "ruined_portal":
                 setups += [f"    {{{i}, {places.index(u['placement'])}, {flt(u['air_pocket_probability'])}, {flt(u['weight'])}}}," for u in d["setups"]]
+        ships = lambda names: ", ".join(str(self.template_id["shipwreck/" + v]) for v in names.split())
+        beached = "with_mast sideways_full sideways_fronthalf sideways_backhalf rightsideup_full rightsideup_fronthalf rightsideup_backhalf"
+        ocean = "with_mast upsidedown_full upsidedown_fronthalf upsidedown_backhalf sideways_full sideways_fronthalf sideways_backhalf rightsideup_full rightsideup_fronthalf rightsideup_backhalf"
+        beached += " with_mast_degraded rightsideup_full_degraded rightsideup_fronthalf_degraded rightsideup_backhalf_degraded"
+        ocean += " " + " ".join(v + "_degraded" for v in ocean.split())
+        out += ["", f"inline const int SHIPS_BEACHED[{len(beached.split())}] = {{{ships(beached)}}};", f"inline const int SHIPS_OCEAN[{len(ocean.split())}] = {{{ships(ocean)}}};"]
         out += ["", "enum PortalPlace : int { " + ", ".join(f"PORTAL_{v.upper()} = {i}" for i, v in enumerate(places)) + " };",
                 f"inline const int PORTAL_PIECES[13] = {{{', '.join(map(str, portals))}}};       // ten, then the three giants",
                 f"constexpr int PORTAL_SETUPS = {len(setups)};", "inline const PortalSetup PORTAL_SETUP[PORTAL_SETUPS] = {", *setups, "};", ""]

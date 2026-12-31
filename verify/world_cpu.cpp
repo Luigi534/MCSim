@@ -1,7 +1,7 @@
 // World generation on the processor, for the verifier: densities at given points, whole chunks
 #include "mccuda/structure_placement.hpp"
 #include "mccuda/strongholds.hpp"
-#include "mccuda/structure_starts.hpp"
+#include "mccuda/structure_blocks.hpp"
 #include "mccuda/features.hpp"
 #include <algorithm>
 #include <atomic>
@@ -111,7 +111,7 @@ __declspec(dllexport) int world_feature_written(int i) { return feature_written(
 
 // The chunks once they and their neighbours are decorated one after the other, along x, then z, in the game's own block states.
 // only: a bit for each decoration, or null. Gives how many of its lists were too short: must be 0
-__declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* states) {
+__declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* states, int structures) {
     const TerrainState& st = state(seed);
     Dimension d = dimension(dim);
     int wx = nx + 4, wz = nz + 4, all = wx * wz;
@@ -133,6 +133,8 @@ __declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z
             feature_ready(l, i);
         }
     });
+    std::vector<BuiltStructure> built;
+    if (structures) { built = built_structures(buildings(), st, dim, x0 - 1, z0 - 1, nx + 2, nz + 2); l.build = build_step; l.built = &built; }
     for (int z = 1; z < wz - 1; z++) for (int x = 1; x < wx - 1; x++) decorate_chunk(l, l.x0 + x, l.z0 + z, reinterpret_cast<const uint64_t*>(only));
     for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) std::copy_n(s.data() + ((z + 2) * wx + x + 2) * size, size, states + (z * nx + x) * size);
     return work->overflows;

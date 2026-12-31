@@ -74,7 +74,7 @@ def main():
         raw = np.fromfile(f, "<u2").reshape(chunks, -1)[:, :cells]
         real = np.array([number(s, known) for s in open(f + ".names").read().split()], np.uint16)[raw]
         ours, ground, biomes = np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint8)
-        short = dll.world_decorated(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(only), ptr(ours))
+        short = dll.world_decorated(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(only), ptr(ours), 0)
         if short: print("LISTS TOO SHORT %d times" % short)
         dll.world_terrain(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(ground), ptr(biomes))
         ground = ground_state[ground]
