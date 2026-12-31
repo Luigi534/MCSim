@@ -135,7 +135,7 @@ __declspec(dllexport) int world_feature_written(int i) { return feature_written(
 
 // The chunks once they and their neighbours are decorated one after the other, along x, then z, in the game's own block states.
 // only: a bit for each decoration, or null. Gives how many of its lists were too short: must be 0
-__declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* states) {
+__declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z0, int nx, int nz, const unsigned long long* only, unsigned short* states, int structures) {
     const TerrainState& st = state(seed);
     Dimension d = dimension(dim);
     int wx = nx + 4, wz = nz + 4, all = wx * wz;
@@ -147,10 +147,22 @@ __declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z
     auto pieces = std::make_unique<PieceWork>();
     feature_work(*work, st);
     FeatureLevel l{&st, dim, x0 - 2, z0 - 2, wx, wz, d.low, d.height, d.sea, s.data(), h.data(), kinds.data(), work.get(), 0, 0, {}, &buildings(), pieces.get()};
+    std::unique_ptr<Buildings> built;
+    if (structures) {                   // all that starts near enough to reach one of the chunks
+        built = std::make_unique<Buildings>();
+        built->starts = built->pieces = built->junctions = built->overflows = 0;
+        auto own = std::make_unique<BuilderWork>();
+        Builder make{st, buildings(), plan(st), *own, *built, dim, 0, 0, {}, {}};
+        for (int z = z0 - 10; z < z0 + nz + 10; z++) for (int x = x0 - 10; x < x0 + nx + 10; x++) make.chunk(x, z);
+        work->overflows += built->overflows;
+        l.buildings = built.get();
+    }
     share(all, [&](auto next) {
         auto w = std::make_unique<TerrainWork>();
+        auto beard = std::make_unique<Beard>();
         for (int i; (i = next()) >= 0;) {
             uint16_t* to = s.data() + i * size;
+            if (built) { find_beard(*built, plan(st), l.x0 + i % wx, l.z0 + i / wx, *beard); w->beard = beard->any ? beard.get() : nullptr; }
             make_terrain(st, *w, dim, l.x0 + i % wx, l.z0 + i / wx, to);
             for (size_t k = 0; k < size; k++) to[k] = block_state(to[k]);
             kinds[i] = *w;

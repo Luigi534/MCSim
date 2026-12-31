@@ -28,7 +28,10 @@ def main():
     p.add_argument("--dim", default="overworld,nether,end"); p.add_argument("--show", type=int, default=8); p.add_argument("--at", default="")
     p.add_argument("--only", default=""); p.add_argument("--biomes", default="", help="spots in these biomes")
     p.add_argument("--part", type=int, default=0); p.add_argument("--parts", type=int, default=1, help="only one spot out of so many, to share the work")
+    p.add_argument("--structures", action="store_true", help="with the buildings")
+    p.add_argument("--around", default="", help="spots where these buildings start (implies --structures)")
     a = p.parse_args()
+    a.structures |= bool(a.around)
     os.chdir(game.HERE)         # world_cpu.cpp reads ../build/structures.bin
     dll = ctypes.CDLL(os.path.abspath(os.path.join(game.WORK, "world_cpu.dll")))
     dll.world_feature_name.restype = dll.world_biome_name.restype = ctypes.c_char_p
@@ -44,10 +47,24 @@ def main():
     r = np.random.default_rng(a.seed & 0xFFFFFFFF)
     base = os.path.abspath(os.path.join(game.WORK, "features-%d" % os.getpid()))
     open(base + ".only", "w").write("\n".join("minecraft:" + f for f, w in zip(features, mine) if w))
+    dll.world_starts.restype = ctypes.c_void_p
     ptr = lambda v: v.ctypes.data_as(ctypes.c_void_p)
-    jobs, plan = ["seed %d false" % a.seed], []
+    jobs, plan = ["seed %d %s" % (a.seed, "true" if a.structures else "false")], []
     for dim in a.dim.split(","):
         if a.at: spots = [tuple(map(int, a.at.split(",")))]
+        elif a.around:
+            found, over = {}, ctypes.c_int(0)
+            for s in range(21):
+                xz = np.zeros((400, 2), "<i4")
+                n = dll.world_picked(ctypes.c_longlong(a.seed), s, -600, -600, 1200, 1200, ptr(xz), 400)
+                if not n: continue
+                text = ctypes.string_at(dll.world_starts(ctypes.c_longlong(a.seed), DIMS[dim][0], ptr(xz), min(n, 120), ctypes.byref(over)))
+                for line in text.decode().replace("\1", "\n").split("\n"):
+                    w = line.split()
+                    if w[:1] == ["start"] and re.fullmatch(a.around.replace(",", "|"), w[1].replace("minecraft:", "")):
+                        found.setdefault(w[1], []).append((int(w[2]) - a.size // 2, int(w[3]) - a.size // 2))
+            spots = [v for k in sorted(found) for v in found[k][:a.spots]]
+            print(dim, {k: len(v[:a.spots]) for k, v in found.items()})
         elif a.biomes:
             xz = r.integers(-30000, 30000, (20000, 2)).astype("<i4")
             found = np.zeros((len(xz), 2), "<u8")
@@ -64,7 +81,7 @@ def main():
         for x, z in apart[a.part::a.parts]:
             f = "%s-%d" % (base, len(plan))
             plan.append((dim, x, z, f))
-            jobs.append("decorate %s minecraft:%s %d %d %d %d %s" % (f, DIMS[dim][1], x, z, a.size, a.size, base + ".only"))
+            jobs.append("decorate %s minecraft:%s %d %d %d %d %s" % (f, DIMS[dim][1], x, z, a.size, a.size, "-" if a.structures else base + ".only"))
     open(base + ".jobs", "w").write("\n".join(jobs))
     game.oracle(base + ".jobs", "-", "World")
     total, wrong, where = collections.defaultdict(lambda: np.zeros(4)), collections.defaultdict(collections.Counter), {}
@@ -74,7 +91,7 @@ def main():
         raw = np.fromfile(f, "<u2").reshape(chunks, -1)[:, :cells]
         real = np.array([number(s, known) for s in open(f + ".names").read().split()], np.uint16)[raw]
         ours, ground, biomes = np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint16), np.zeros((chunks, cells), np.uint8)
-        short = dll.world_decorated(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(only), ptr(ours))
+        short = dll.world_decorated(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(only), ptr(ours), int(a.structures))
         if short: print("LISTS TOO SHORT %d times" % short)
         dll.world_terrain(ctypes.c_longlong(a.seed), which, x, z, a.size, a.size, ptr(ground), ptr(biomes))
         ground = ground_state[ground]

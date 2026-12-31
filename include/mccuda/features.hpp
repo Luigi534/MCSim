@@ -71,6 +71,7 @@ struct RegionRandom {
     Xoroshiro128PP x;
     LegacyRandomSource old;
     MCCUDA_HD bool next_boolean() { return legacy ? old.next_bits(1) != 0 : (x.next_u64() & 1) != 0; }
+    MCCUDA_HD float next_float() { return (legacy ? old.next_bits(24) : static_cast<int>(x.next_u64() >> 40)) * 5.9604645e-8f; }
     MCCUDA_HD int next_int(int bound) {
         if (legacy) return old.next_int(bound);
         uint32_t b = static_cast<uint32_t>(bound);
@@ -102,6 +103,7 @@ struct FeatureLevel {
     RegionRandom own;
     const StructureData* made = nullptr;        // what buildings are made of
     PieceWork* pieces = nullptr;
+    struct Buildings* buildings = nullptr;     // the starts that reach the chunks, none without structures
 
     MCCUDA_HD int chunk(int x, int z) const { return ((z >> 4) - z0) * nx + (x >> 4) - x0; }
     MCCUDA_HD bool known(int x, int z) const { int a = (x >> 4) - x0, b = (z >> 4) - z0; return a >= 0 && b >= 0 && a < nx && b < nz; }
@@ -278,7 +280,7 @@ MCCUDA_HD_FN bool place_scattered_ore(FeatureLevel& l, FeatureRandom& r, Pos o, 
 #include "mccuda/templates.hpp"
 #include "mccuda/generated/feature_table.hpp"
 #include "mccuda/generated/structure_rules.hpp"
-#include "mccuda/structures.hpp"
+#include "mccuda/building.hpp"
 
 namespace mccuda {
 
@@ -322,11 +324,16 @@ MCCUDA_HD_FN void decorate_chunk(FeatureLevel& l, int cx, int cz, const uint64_t
     l.own = {l.dim != 0, random_at(l.work->region, cx * 16, 0, cz * 16), random_at(l.work->old_region, cx * 16, 0, cz * 16)};
     FeatureRandom r;
     uint64_t seed = r.decoration_seed(static_cast<uint64_t>(l.t->seed), cx * 16, cz * 16);
-    for (int f = feature_first(l.dim); f < feature_first(l.dim + 1); f++) {
-        PlacedFeature p = placed_feature(f);
-        if ((only && !(only[f >> 6] >> (f & 63) & 1)) || !((near[0] & p.biomes[0]) | (near[1] & p.biomes[1]))) continue;
-        r.set_seed(seed + p.index + 10000 * p.step);
-        run_feature(l, r, f, {cx * 16, l.low, cz * 16});
+    int f = feature_first(l.dim);
+    for (int step = 0; step < 11; step++) {
+        if (l.buildings) place_step(l, r, seed, step);        // the buildings of a step, then its decorations
+        for (; f < feature_first(l.dim + 1); f++) {
+            PlacedFeature p = placed_feature(f);
+            if (p.step != step) break;
+            if ((only && !(only[f >> 6] >> (f & 63) & 1)) || !((near[0] & p.biomes[0]) | (near[1] & p.biomes[1]))) continue;
+            r.set_seed(seed + p.index + 10000 * p.step);
+            run_feature(l, r, f, {cx * 16, l.low, cz * 16});
+        }
     }
 }
 
