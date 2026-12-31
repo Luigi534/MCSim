@@ -2,7 +2,15 @@
 MCCUDA_HD Pos placed(Pos q, Pos pivot) const { Pos v = piece_place(q, p.mirror, p.turn, pivot); return off(p.at, v.x, v.y, v.z); }
 MCCUDA_HD_FN bool put_template(const PieceSettings& c, Pos reference) {
     p.box = piece_box(l.made->pieces[p.what], p.at, p.mirror, p.turn, c.pivot);
-    return place_piece(l, p.what, p.at, reference, c, r);
+    if (!place_piece(l, p.what, p.at, reference, c, r)) return false;
+    // jigsaw blocks then turn into what they say they become
+    const PieceInfo& info = l.made->pieces[p.what];
+    for (int i = 0; i < info.joints; i++) {
+        const PieceJoint& j = l.made->joints[info.first_joint + i];
+        Pos q = placed({j.x, j.y, j.z}, c.pivot);
+        if (bb.holds(q)) l.set(q, j.final_state);
+    }
+    return true;
 }
 MCCUDA_HD PieceSettings settings(Pos pivot) const {
     PieceSettings c;
@@ -135,7 +143,7 @@ MCCUDA_HD_FN void ruined_portal(Pos reference) {
     bool nether = p.a == PORTAL_IN_NETHER, overgrown = p.b & 4, vines = p.b & 8;
     PieceSettings c = settings(pivot);
     c.add(p.b & 2 ? STEP_NO_MARKS : STEP_NO_AIR);
-    c.add(STEP_LIST, PORTAL_RULES[p.a == PORTAL_ON_OCEAN_FLOOR][p.b & 1]);
+    c.add(STEP_LIST, portal_rules(p.a == PORTAL_ON_OCEAN_FLOOR, p.b & 1));
     c.add(STEP_AGE, 0, p.f);
     c.add(STEP_LIST, PORTAL_GUARD);
     c.add(STEP_IN_LAVA);

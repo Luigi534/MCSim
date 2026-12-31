@@ -7,5 +7,5 @@ if "%1"=="gpu" goto gpu
 cl /nologo /LD /O2 /fp:precise /EHsc /std:c++17 /bigobj /MD /Iinclude verify\world_cpu.cpp /Fo:build\verify\world_cpu.obj /Fe:build\verify\world_cpu.dll
 exit /b %errorlevel%
 :gpu
-"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe" -O2 -fmad=false -std=c++17 -arch=sm_89 --cudart static -Iinclude -Xcompiler "/MD /O2 /fp:precise /EHsc /bigobj" --shared -o build\verify\world.dll verify\world.cu
+"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe" -O2 -fmad=false -std=c++17 -arch=sm_89 --split-compile 0 --cudart static -Iinclude -Xcompiler "/MD /O2 /fp:precise /EHsc /bigobj" --shared -o build\verify\world.dll verify\world.cu
 exit /b %errorlevel%

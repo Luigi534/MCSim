@@ -316,7 +316,7 @@ class StructureCompiler:
                 alias = {a["alias"]: [self.pool(d["data"]) for d in a["targets"]]}
             assert all(d.get("weight", 1) == 1 for d in a.get("groups", a.get("targets")))
             cases += [f"    case {self.pool(n)}: {{ constexpr int16_t to[] = {{{', '.join(map(str, v))}}}; return to[pick[{k}]]; }}" for n, v in alias.items()]
-        out += [f"constexpr int POOL_ALIASES[{len(draws)}] = {{{', '.join(map(str, draws))}}};", "MCCUDA_HD int pool_alias(int pool, const int* pick) {", "    switch (pool) {"] + cases + ["    }", "    return pool;", "}"]
+        out += [f"constexpr int POOL_ALIAS_COUNT = {len(draws)};", f"MCCUDA_HD int pool_alias_draws(int i) {{ constexpr int n[] = {{{', '.join(map(str, draws))}}}; return n[i]; }}", "MCCUDA_HD int pool_alias(int pool, const int* pick) {", "    switch (pool) {"] + cases + ["    }", "    return pool;", "}"]
         known = [n for n in self.templates if n.split("/")[0] in ("igloo", "shipwreck", "underwater_ruin", "nether_fossils", "ruined_portal", "end_city", "woodland_mansion")]
         out += ["namespace Piece {  // those placed by code", "constexpr uint16_t " + ", ".join(f"{re.sub(r'[^a-z0-9]+', '_', n).upper()} = {self.template_id[n]}" for n in known) + ";", "}"]
         for name, frm, to in (("RUIN_COLD", "gravel", "suspicious_gravel"), ("RUIN_WARM", "sand", "suspicious_sand")):
@@ -337,7 +337,7 @@ class StructureCompiler:
                 rules = [swap("gold_block", "air", 0.3), lava] + ([] if cold else [swap("netherrack", "magma_block", 0.07)])
                 ids.append(self.processors([{"processor_type": "rule", "rules": rules}]))
         guard = self.processors([{"processor_type": "protected_blocks", "value": "#minecraft:features_cannot_replace"}])
-        out.append(f"constexpr int PORTAL_RULES[2][2] = {{{{{ids[0]}, {ids[1]}}}, {{{ids[2]}, {ids[3]}}}}}, PORTAL_GUARD = {guard};")
+        out.append(f"constexpr int PORTAL_GUARD = {guard};", f"MCCUDA_HD int portal_rules(int ocean, int cold) {{ constexpr int id[] = {{{ids[0]}, {ids[1]}, {ids[2]}, {ids[3]}}}; return id[ocean * 2 + cold]; }}")
 
     # ------------------------------------------------------------------------------------------------ all together
 

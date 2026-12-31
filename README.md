@@ -17,6 +17,44 @@ Every movement equation, collision box, explosion ray-grid, mining timer, Ender 
 
 ---
 
+## Parity with Minecraft 26.4.1: before and after
+
+"Before" is the original code (`97ddbc4`), "after" is this branch. Measured on an RTX 4060, against the real game server.
+
+### Same as the game
+
+| | Before | After |
+|---|---|---|
+| Player movement scenes identical | 14.3 % (230 scenes, 23 kinds) | 99.0 % and 99.2 % (2450 scenes, 49 kinds) |
+| Water and lava, 900 random worlds, every tick | not measured | every block identical |
+| Terrain and biomes of a seed | not measured | every block identical on all chunks tried |
+| Trees, plants, ores and other decorations | not measured | 486 of 486 chunks identical |
+| Villages, temples, mineshafts, strongholds, portals... | not measured | 875 of 875 chunks identical (two seeds, overworld) |
+| Blocks / items / mobs known | 1286 / 1658 / 161 | 1311 / 1686 / 163 |
+
+### Simulator speed (`mccuda_benchmark`, one run each)
+
+| Parallel worlds | Step + voxels, before | after | Step + observations, before | after |
+|---:|---:|---:|---:|---:|
+| 128 | 21.5 k/s | 20.4 k/s | 31.3 k/s | 26.0 k/s |
+| 512 | 80.7 k/s | 78.3 k/s | 114.6 k/s | 97.7 k/s |
+| 1024 | 156.3 k/s | 147.0 k/s | 218.3 k/s | 181.8 k/s |
+| 2048 | 294.4 k/s | 276.7 k/s | 383.8 k/s | 340.9 k/s |
+| 4096 | 516.6 k/s | 463.0 k/s | 678.3 k/s | 571.8 k/s |
+
+The new code is 3 to 17 % slower here; nothing has been optimised yet.
+
+### New world generator (not yet used by the simulator's worlds)
+
+Same output on the card and on the processor (450 of 450 chunks), but the card is not fast yet: 5 to 6 chunks/s against 4 to 19
+chunks/s for one processor thread.
+
+**Not done:** the simulator still builds its worlds with the old generator; Nether buildings are not compared; monuments, mansions,
+the End island, chest loot, piglin trades against the game, mobs and combat are not verified. `tests/test_world.cu` does not compile
+on this branch. Details: [docs/PARITY.md](docs/PARITY.md). The figures further down are the original ones, for 26.3.
+
+---
+
 ## Live Sim-to-Real Parity Proof (vs. Headless Minecraft 26.3 `GameTestServer`)
 
 `MCSim` Mode 2 is verified tick-by-tick against Mojang's official headless `GameTestServer` booted directly from `26.3.jar` ([TrajectoryOracle263.java](tools/TrajectoryOracle263.java) → [test_sim_to_real_proof.py](tests/test_sim_to_real_proof.py)):

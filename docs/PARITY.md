@@ -1,34 +1,30 @@
-# Parité avec Minecraft Java 26.4.1
+# Parity with Minecraft Java 26.4.1
 
-Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai serveur de jeu, sur processeur (Linux).
-**Rien de ceci n'a été essayé sur GPU ici** : les chiffres « sur la carte » de `verify/README.md` n'ont pas été revérifiés.
+Status and log, to pick the work up again. Every figure is measured against the real game server.
 
-| Domaine | Comment | Résultat mesuré (2026-12-30, CPU) | État |
+| Area | How | Measured | State |
 |---|---|---|---|
-| Mouvement du joueur | `scenes.py --n 3000 --cpu` | 99,2 % des scènes identiques ; 52 sortes à 100 %, sauf terre labourée 59,6 % (dé aléatoire) | bon |
-| Eau et lave (overworld) | `flow.py --n 900 --cpu` | 100 % sur 14 essais de suite | bon |
-| Terrain et biomes | `terrain.py`, une graine | 432 chunks sur 432 identiques (3 dimensions, seulement les biomes rencontrés) | bon |
-| Décorations | `features.py --biomes all --spots 1`, même graine | 1575 chunks sur 1575 identiques, 239 décorations | bon |
-| Fonctions de densité | `density.py 3000 1` | identiques | bon |
-| Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
-| Structures (villages, mines, forteresses...) | | | pas fait |
-| Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
-| Minage, pose, butin, recettes | | | pas comparé |
-| Sable, gravier, ticks aléatoires, redstone | | | pas comparé |
-| Monstres : trouver un chemin au sol | `paths.py --n 1200`, 12 sortes de monstres et animaux | 1197 chemins sur 1200 identiques ; les 3 autres pas tous expliqués (au moins un vient du décor de test) | pas fini |
-| Monstres : bouger, attaquer, apparaître, vie et vitesse en jeu | | le code actuel de MCSim est une approximation | pas fait |
-| Combat, projectiles, explosions, dragon | | | pas comparé |
-| Faim, soin, montures, limites du monde | | | pas comparé |
+| Player movement | `scenes.py` | 99.0 % and 99.2 % of scenes identical (on the card); only farmland trampling differs (a die throw) | good |
+| Water and lava (overworld) | `flow.py` | every block, every tick, on 900 random worlds | good |
+| Terrain and biomes | `terrain.py` | every block and biome on all chunks tried (3 dimensions) | good |
+| Decorations | `features.py` | 486 of 486 overworld chunks identical on seed 12345 (processor) | good |
+| Buildings and the ground around them | `features.py --around` | 725 of 725 chunks (seed 777) and 150 of 150 (seed 12345), processor; overworld only | good |
+| Where structures start | `starts.py` | every piece identical for the structures written | monuments, mansions, end cities not written |
+| Density functions | `density.py` | identical | good |
+| Registries | `registries.py` | no block, item or entity missing | good |
+| Mobs: walking paths | `paths.py` | 1200 of 1200 identical | paths only |
+| Simulator worlds built with this generator | | it still uses the old one | not done |
+| Chest loot, mobs spawned by buildings, chunk post-processing | | | not done |
+| Nether buildings (fortress, bastion) block by block | | | not compared |
+| Mining, placing, drops, recipes | | | not compared |
+| Falling blocks, random ticks, redstone | | | not compared |
+| Mobs: moving, attacking, spawning | | the current MCSim code is an approximation | not done |
+| Combat, projectiles, explosions, dragon | | | not compared |
+| Hunger, healing, rideables, world limits | | | not compared |
 
-## Journal
+## Log
 
-- 2026-12-30 : branche `parity-26.4.1` vérifiée sous Linux avec JDK 25 et le serveur 26.4.1 de Mojang. Les chiffres annoncés
-  se confirment sur CPU. Les tables régénérées depuis le jeu ne changent aucun fichier suivi par git.
-- 2026-12-30 : l'écart eau/lave intermittent venait du jeu : un objet tombé qui prend feu dans la lave faisait fondre la neige
-  poudreuse, au hasard. Butin des blocs coupé dans `Flow.java` ; le simulateur n'avait pas de bogue. Prochain : les structures.
-<<<<<<< HEAD
-=======
-- 2026-12-30 (soir) : placement des 21 ensembles de structures porté et vérifié (structure_placement.hpp, strongholds.hpp). Prochain : quelle structure démarre vraiment (biome au point de génération, hauteur), puis les pièces.
-- 2026-12-30 (soir) : quelle structure démarre, vérifié pour les 34 structures (structure_starts.hpp, mineshaft.hpp pour les boîtes des mines). Prochain : les blocs des structures.
-- 2026-12-30 ~19 h 55 : arrêt demandé par foxepvp. Chemins des monstres portés (mob_path.hpp, vérif paths.py) ; une dernière retouche du banc (sol sous la cible) n'a pas été mesurée. Rien d'autre commencé.
->>>>>>> 6f2a1e5 (WIP: walking mob pathfinding ported from the game, with its verifier)
+- 2026-12-30: walking mob paths ported, with their verifier.
+- 2026-12-30: structures placed block by block among the decorations. Three game behaviours that had to be copied: a
+  template's jigsaw blocks become their final state after it is placed; netherrack around a ruined portal never replaces
+  air; a 16-block section holding only air reads as plain air, even where cave air was written.

@@ -130,6 +130,25 @@ __declspec(dllexport) const char* world_starts(long long seed, int dim, const in
     return all.c_str();
 }
 
+// The ground of chunks as the buildings shape it, in the game's block states
+__declspec(dllexport) void world_shaped(long long seed, int dim, int x0, int z0, int nx, int nz, unsigned short* states) {
+    const TerrainState& st = state(seed);
+    auto built = std::make_unique<Buildings>();
+    built->starts = built->pieces = built->junctions = built->overflows = 0;
+    auto own = std::make_unique<BuilderWork>();
+    Builder make{st, buildings(), plan(st), *own, *built, dim, 0, 0, {}, {}};
+    for (int z = z0 - 8; z < z0 + nz + 8; z++) for (int x = x0 - 8; x < x0 + nx + 8; x++) make.chunk(x, z);
+    size_t size = 256 * dimension(dim).height;
+    auto w = std::make_unique<TerrainWork>();
+    auto beard = std::make_unique<Beard>();
+    for (int i = 0; i < nx * nz; i++) {
+        find_beard(*built, plan(st), x0 + i % nx, z0 + i / nx, *beard);
+        w->beard = beard->any ? beard.get() : nullptr;
+        make_terrain(st, *w, dim, x0 + i % nx, z0 + i / nx, states + i * size);
+        for (size_t k = 0; k < size; k++) states[i * size + k] = block_state(states[i * size + k]);
+    }
+}
+
 __declspec(dllexport) const char* world_feature_name(int i) { return feature_name(i); }
 __declspec(dllexport) int world_feature_written(int i) { return feature_written(i); }
 
@@ -171,6 +190,7 @@ __declspec(dllexport) int world_decorated(long long seed, int dim, int x0, int z
     });
     for (int z = 1; z < wz - 1; z++) for (int x = 1; x < wx - 1; x++) decorate_chunk(l, l.x0 + x, l.z0 + z, reinterpret_cast<const uint64_t*>(only));
     for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) std::copy_n(s.data() + ((z + 2) * wx + x + 2) * size, size, states + (z * nx + x) * size);
+    for (int i = 0; i < nx * nz; i++) settle_air(states + i * size, static_cast<int>(size / 256));
     return work->overflows;
 }
 }

@@ -97,6 +97,8 @@ def main():
         ground = ground_state[ground]
         bad, added = real != ours, (real != ground) | (ours != ground)
         total[dim] += [bad.sum(), added.sum(), (bad.sum(1) == 0).sum(), chunks]
+        if os.environ.get("BADCHUNKS"):
+            for i in np.nonzero(bad.sum(1))[0]: print("BAD", x + i % a.size, z + i // a.size, "spot", x, z, int(bad[i].sum()))
         for i, k in zip(*np.nonzero(bad)):
             pair = tuple(label(int(v[i, k]), known) for v in (real, ours))
             wrong[dim][pair] += 1

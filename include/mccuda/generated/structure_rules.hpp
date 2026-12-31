@@ -109,7 +109,8 @@ inline const char* structure_name(int i) {
     static const char* const s[] = {"abandoned_camp_bamboo_jungle", "abandoned_camp_birch_forest", "abandoned_camp_cherry_grove", "abandoned_camp_dappled_forest", "abandoned_camp_flower_forest", "abandoned_camp_forest", "abandoned_camp_meadow", "abandoned_camp_old_growth_birch_forest", "abandoned_camp_old_growth_pine_taiga", "abandoned_camp_old_growth_spruce_taiga", "abandoned_camp_pale_garden", "abandoned_camp_savanna", "abandoned_camp_snowy_taiga", "abandoned_camp_sparse_jungle", "abandoned_camp_swamp", "abandoned_camp_taiga", "abandoned_camp_windswept_forest", "abandoned_camp_wooded_badlands", "ancient_city", "bastion_remnant", "buried_treasure", "desert_pyramid", "end_city", "fortress", "igloo", "jungle_pyramid", "mansion", "mineshaft", "mineshaft_mesa", "monument", "nether_fossil", "ocean_ruin_cold", "ocean_ruin_warm", "pillager_outpost", "ruined_portal", "ruined_portal_desert", "ruined_portal_jungle", "ruined_portal_mountain", "ruined_portal_nether", "ruined_portal_ocean", "ruined_portal_swamp", "shipwreck", "shipwreck_beached", "stronghold", "swamp_hut", "trail_ruins", "trial_chambers", "village_desert", "village_plains", "village_savanna", "village_snowy", "village_taiga"};
     return s[i];
 }
-constexpr int POOL_ALIASES[3] = {3, 3, 4};
+constexpr int POOL_ALIAS_COUNT = 3;
+MCCUDA_HD int pool_alias_draws(int i) { constexpr int n[] = {3, 3, 4}; return n[i]; }
 MCCUDA_HD int pool_alias(int pool, const int* pick) {
     switch (pool) {
     case 246: { constexpr int16_t to[] = {172, 173, 171}; return to[pick[0]]; }
@@ -124,7 +125,8 @@ constexpr uint16_t END_CITY_BASE_FLOOR = 525, END_CITY_BASE_ROOF = 526, END_CITY
 }
 constexpr int RUIN_COLD_RULES = 40;
 constexpr int RUIN_WARM_RULES = 41;
-constexpr int PORTAL_RULES[2][2] = {{42, 43}, {44, 45}}, PORTAL_GUARD = 46;
+constexpr int PORTAL_GUARD = 46;
+MCCUDA_HD int portal_rules(int ocean, int cold) { constexpr int id[] = {42, 43, 44, 45}; return id[ocean * 2 + cold]; }
 
 // A block of a piece about to be placed, as a list of processors changes it; false: not placed
 MCCUDA_HD_FN bool process_block(int list, const FeatureLevel& l, PieceBlock& b) {

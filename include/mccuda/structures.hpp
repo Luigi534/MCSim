@@ -246,7 +246,7 @@ struct Builder {
         Pos start{cx * 16, start_y, cz * 16};
         if (rule.aliases) {
             R q = R::from_seed(t.seed), own = random_at(LegacyPositional::fork(q), start.x, start.y, start.z);
-            for (size_t i = 0; i < sizeof(POOL_ALIASES) / sizeof(int); i++) pick[i] = own.next_int(POOL_ALIASES[i]);
+            for (int i = 0; i < POOL_ALIAS_COUNT; i++) pick[i] = own.next_int(pool_alias_draws(i));
         }
         auto real = [&](int pool) -> int { return rule.aliases ? pool_alias(pool, pick) : pool; };
         int turn = r.next_int(4);

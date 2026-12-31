@@ -630,6 +630,13 @@ MCCUDA_HD float df_gradient(int coord, int from_c, int low, int high, float from
     return from_v + static_cast<float>(c - from_c) * slope;
 }
 
+// Between two values at two heights: what the simulator's own router (noiserouter_263.hpp) still asks for
+MCCUDA_HD float df_gradient(int coord, int from_c, int to_c, float from_v, float to_v) {
+    float t = static_cast<float>(coord - from_c) / static_cast<float>(to_c - from_c);
+    t = clampf(t, 0.0f, 1.0f);
+    return from_v + t * (to_v - from_v);
+}
+
 MCCUDA_HD int floor_div(int a, int b) {
     int q = a / b;
     return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;

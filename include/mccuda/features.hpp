@@ -304,6 +304,16 @@ MCCUDA_HD_FN void feature_ready(FeatureLevel& l, int chunk) {
     }
 }
 
+// A section (16 blocks high) holding nothing but air reads as plain air to the game, whatever kind of air was written there
+MCCUDA_HD_FN void settle_air(uint16_t* states, int height) {
+    for (int low = 0; low < height; low += 16) {
+        uint16_t* s = states + static_cast<size_t>(low) * 256;
+        int i = 0;
+        while (i < 4096 && state_is(s[i], IS_AIR)) i++;
+        if (i == 4096) for (i = 0; i < 4096; i++) s[i] = static_cast<uint16_t>(block_state(BlockId::AIR));
+    }
+}
+
 MCCUDA_HD_FN void feature_work(FeatureWork& w, const TerrainState& t) {
     Xoroshiro128PP r = t.ow_root.from_hash("minecraft:worldgen_region_random");
     w.region = XoroshiroPositional::fork(r);
