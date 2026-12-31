@@ -55,8 +55,8 @@ Ground, caves and biomes of a seed on the card (no trees or buildings), in batch
 | End | 920 chunks/s | 31,000 and 65,000 | 764 |
 
 Still the same world: identical to the game on 432 of 432 chunks. Each column now has a thread of its own. The chunk
-program compiles alone in 3 minutes (`verify\build_world.bat gpu`); decorations and buildings are a second one
-(`verify\build_world.bat decorate`), not yet rebuilt or timed since this change.
+program compiles alone in 3 minutes (`verify\build_world.bat gpu`). With decorations and buildings (`verify\build_world.bat decorate`, about 20 minutes)
+the card is still the same as the processor on 450 of 450 chunks, at 14 to 34 chunks/s: each region has a single thread there.
 
 **Not done:** the simulator still builds its worlds with the old generator; Nether buildings are not compared; monuments, mansions,
 the End island, chest loot, piglin trades against the game, mobs and combat are not verified. `tests/test_world.cu` does not compile
