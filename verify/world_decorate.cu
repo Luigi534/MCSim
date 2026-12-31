@@ -25,10 +25,18 @@ __global__ void ready(FeatureLevel* levels, const TerrainWork* w, int per, int c
     l.biomes[c] = w[c];
     feature_ready(l, c);
 }
-__global__ void decorate(FeatureLevel* levels, int regions, int x, int z) {
+// A chunk writes itself and the eight around, so chunks three apart can have their turn together. Wave x + 3 * z keeps every
+// pair that does share blocks in the game's order (z, then x). Each lane of a region has its own scratch.
+__global__ void decorate(FeatureLevel* levels, FeatureWork* works, PieceWork* pieces, int regions, int lanes, int wave) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= regions) return;
-    FeatureLevel l = levels[i];
+    if (i >= regions * lanes) return;
+    FeatureLevel l = levels[i / lanes];
+    int low = wave - (l.nx - 2), z = (low > 0 ? (low + 2) / 3 : 0);
+    if (z < 1) z = 1;
+    z += i % lanes;
+    int x = wave - 3 * z;
+    if (z > l.nz - 2 || x < 1 || x > l.nx - 2) return;
+    l.work = works + i; l.pieces = pieces + i;
     decorate_chunk(l, l.x0 + x, l.z0 + z, nullptr);
 }
 
@@ -96,11 +104,12 @@ extern "C" __declspec(dllexport) int world_decorated_gpu(long long seed, int dim
     CHECK(cudaMalloc(&kinds, chunks * sizeof *kinds));
     CHECK(cudaMalloc(&w, per * sizeof *w));
     CHECK(cudaMalloc(&beard, per * sizeof *beard));
-    CHECK(cudaMalloc(&works, regions * sizeof *works));
-    CHECK(cudaMalloc(&pieces, regions * sizeof *pieces));
+    int lanes = (wx - 2 + 2) / 3;
+    CHECK(cudaMalloc(&works, (size_t)regions * lanes * sizeof *works));
+    CHECK(cudaMalloc(&pieces, (size_t)regions * lanes * sizeof *pieces));
+    for (int i = 0; i < regions * lanes; i++) cudaMemcpy(works + i, work.get(), sizeof *work, cudaMemcpyHostToDevice);
     std::vector<FeatureLevel> levels;
     for (int i = 0; i < regions; i++) {
-        cudaMemcpy(works + i, work.get(), sizeof *work, cudaMemcpyHostToDevice);
         FeatureLevel l{t, dim, spots[2 * i] - 2, spots[2 * i + 1] - 2, wx, wz, d.low, d.height, d.sea, blocks + (size_t)i * per * cells,
                        heights + (size_t)i * per * HEIGHT_KINDS * 256, kinds + (size_t)i * per, works + i, 0, 0, {}, d_made, pieces + i};
         l.buildings = built[i];
@@ -120,17 +129,20 @@ extern "C" __declspec(dllexport) int world_decorated_gpu(long long seed, int dim
         ready<<<groups(per), 64>>>(d_levels + i, w, per, per);
         CHECK(cudaDeviceSynchronize());
     }
-    for (int z = 1; z < wz - 1; z++) for (int x = 1; x < wx - 1; x++) {
-        decorate<<<regions, 1>>>(d_levels, regions, x, z);
+    for (int wave = 4; wave <= (wx - 2) + 3 * (wz - 2); wave++) {
+        // one thread a block: chunks take different paths, and threads that share a warp would wait for each other
+        decorate<<<regions * lanes, 1>>>(d_levels, works, pieces, regions, lanes, wave);
         CHECK(cudaDeviceSynchronize());
     }
     cudaEventRecord(e[1]); CHECK(cudaDeviceSynchronize());
     float took = 0; cudaEventElapsedTime(&took, e[0], e[1]); *ms = took;
 
     int over = 0;
-    for (int i = 0; i < regions; i++) {
+    for (int i = 0; i < regions * lanes; i++) {
         cudaMemcpy(work.get(), works + i, sizeof *work, cudaMemcpyDeviceToHost);
         over += work->overflows;
+    }
+    for (int i = 0; i < regions; i++) {
         for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++)
             CHECK(cudaMemcpy(states + ((size_t)i * nx * nz + z * nx + x) * cells, blocks + ((size_t)i * per + (z + 2) * wx + x + 2) * cells, cells * sizeof *states, cudaMemcpyDeviceToHost));
         for (int c = 0; c < nx * nz; c++) settle_air(states + ((size_t)i * nx * nz + c) * cells, d.height);

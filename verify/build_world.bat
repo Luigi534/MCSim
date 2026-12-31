@@ -11,5 +11,5 @@ exit /b %errorlevel%
 "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe" -O2 -fmad=false -std=c++17 -arch=sm_89 --split-compile 0 --cudart static -Iinclude -Xcompiler "/MD /O2 /fp:precise /EHsc /bigobj" --shared -o build\verify\world.dll verify\world.cu
 exit /b %errorlevel%
 :decorate
-"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe" -O2 -fmad=false -std=c++17 -arch=sm_89 --split-compile 0 --cudart static -Iinclude -Xcompiler "/MD /O2 /fp:precise /EHsc /bigobj" --shared -o build\verify\world_decorate.dll verify\world_decorate.cu
+"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe" -O2 -fmad=false -std=c++17 -arch=sm_89 --split-compile 0 --cudart static -Iinclude -Xcompiler "/MD /O2 /fp:precise /EHsc /bigobj" --time build\verify\decorate-time.csv --shared -o build\verify\world_decorate.dll verify\world_decorate.cu
 exit /b %errorlevel%
