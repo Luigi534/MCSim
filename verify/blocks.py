@@ -7,12 +7,12 @@ from features import number, label
 sys.path.insert(0, os.path.join(game.HERE, "..", "tools"))
 from compile_states import States
 
-BUILT = {"buried_treasures", "shipwrecks"}
+BUILT = {"buried_treasures", "shipwrecks", "igloos", "swamp_huts"}
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--seed", type=int, default=12345); p.add_argument("--set", default="shipwrecks,buried_treasures")
+    p.add_argument("--seed", type=int, default=12345); p.add_argument("--set", default="shipwrecks,buried_treasures,igloos,swamp_huts")
     p.add_argument("--spots", type=int, default=6); p.add_argument("--size", type=int, default=5); p.add_argument("--show", type=int, default=8)
     a = p.parse_args()
     os.chdir(game.HERE)         # world_cpu.cpp reads ../build/structures.bin

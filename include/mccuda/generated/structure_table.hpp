@@ -8,6 +8,7 @@ enum StartKind : int { START_JIGSAW = 0, START_DESERT_PYRAMID = 1, START_JUNGLE_
 
 inline const int SHIPS_BEACHED[11] = {620, 612, 610, 608, 606, 604, 602, 621, 607, 605, 603};
 inline const int SHIPS_OCEAN[20] = {620, 618, 616, 614, 612, 610, 608, 606, 604, 602, 621, 619, 617, 615, 613, 611, 609, 607, 605, 603};
+inline const int IGLOO_PIECES[3] = {563, 562, 561};
 
 enum PortalPlace : int { PORTAL_ON_LAND_SURFACE = 0, PORTAL_PARTLY_BURIED = 1, PORTAL_ON_OCEAN_FLOOR = 2, PORTAL_IN_MOUNTAIN = 3, PORTAL_UNDERGROUND = 4, PORTAL_IN_NETHER = 5 };
 inline const int PORTAL_PIECES[13] = {592, 594, 595, 596, 597, 598, 599, 600, 601, 593, 589, 590, 591};       // ten, then the three giants

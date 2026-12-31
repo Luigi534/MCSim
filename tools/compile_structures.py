@@ -142,6 +142,7 @@ class StructureCompiler:
         beached += " with_mast_degraded rightsideup_full_degraded rightsideup_fronthalf_degraded rightsideup_backhalf_degraded"
         ocean += " " + " ".join(v + "_degraded" for v in ocean.split())
         out += ["", f"inline const int SHIPS_BEACHED[{len(beached.split())}] = {{{ships(beached)}}};", f"inline const int SHIPS_OCEAN[{len(ocean.split())}] = {{{ships(ocean)}}};"]
+        out += [f"inline const int IGLOO_PIECES[3] = {{{', '.join(str(self.template_id['igloo/' + v]) for v in ('top', 'middle', 'bottom'))}}};"]
         out += ["", "enum PortalPlace : int { " + ", ".join(f"PORTAL_{v.upper()} = {i}" for i, v in enumerate(places)) + " };",
                 f"inline const int PORTAL_PIECES[13] = {{{', '.join(map(str, portals))}}};       // ten, then the three giants",
                 f"constexpr int PORTAL_SETUPS = {len(setups)};", "inline const PortalSetup PORTAL_SETUP[PORTAL_SETUPS] = {", *setups, "};", ""]

@@ -13,7 +13,7 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 | Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
 | Structures : où le jeu peut en commencer | `structures.py` (3 zones de 400×400 chunks), 4 graines | aucun chunk d’écart sur les 20 grilles ni sur les 128 forteresses (strongholds) | bon |
 | Structures : laquelle démarre (biome, hauteur) | `starts.py --per 300`, 5 graines | 30 640 chunks essayés, 0 erreur, les 21 ensembles | bon |
-| Structures : leurs blocs | `blocks.py`, 4 graines, 60 zones de 5×5 chunks | épaves et trésors enfouis identiques au bloc près | les autres pas faits |
+| Structures : leurs blocs | `blocks.py`, 3 à 4 graines | épaves, trésors enfouis, igloos, huttes de sorcière : identiques au bloc près (coffres sans leur butin, pas de monstres) | les autres pas faits |
 | Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
 | Minage, pose, butin, recettes | | | pas comparé |
 | Sable, gravier, ticks aléatoires, redstone | | | pas comparé |
