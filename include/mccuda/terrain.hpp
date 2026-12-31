@@ -280,9 +280,15 @@ struct Aquifer {
         return v;
     }
 
-    MCCUDA_HD void start() {
+    MCCUDA_HD void forget() {
         for (int i = 0; i < 3 * 35 * 3; i++) w.aq_known[i] = 0;
         for (int i = 0; i < 31 * 31; i++) w.aq_surface[i] = INT16_MIN;
+    }
+
+    MCCUDA_HD void start() { forget(); ceiling(); }
+
+    // Above this height the aquifers say nothing
+    MCCUDA_HD void ceiling() {
         int most = INT_MIN;
         for (int qx = ((w.cx - 1) * 16) >> 2; qx <= ((w.cx + 1) * 16 + 9) >> 2; qx++)
             for (int qz = ((w.cz - 1) * 16) >> 2; qz <= ((w.cz + 1) * 16 + 9) >> 2; qz++) {
@@ -420,6 +426,15 @@ struct Aquifer {
 
 // ---------------------------------------------------------------------------------------------------- caves and canyons
 
+// Several carvers may cut the same column at once on the card
+MCCUDA_HD void carve_bit(uint32_t& word, uint32_t bit) {
+#if defined(__CUDA_ARCH__)
+    atomicOr(&word, bit);
+#else
+    word |= bit;
+#endif
+}
+
 struct Carver {
     TerrainWork& w;
     int low, high;      // the blocks that may go
@@ -448,7 +463,7 @@ struct Carver {
                 if (xd * xd + zd * zd >= 1.0) continue;
                 for (int yy = y1; yy > y0; yy--) {
                     double yd = (yy - 0.5 - y) / v;
-                    if (!skip(xd, yd, zd, yy)) { int j = yy - (low - 1); w.carved[k * 16 + i][j >> 5] |= 1u << (j & 31); }
+                    if (!skip(xd, yd, zd, yy)) { int j = yy - (low - 1); carve_bit(w.carved[k * 16 + i][j >> 5], 1u << (j & 31)); }
                 }
             }
         }
@@ -608,11 +623,24 @@ MCCUDA_HD void terrain_biomes(const TerrainState& t, TerrainWork& w, int i) {   
     c[0] = c[1];
     c[count + 1] = c[count];
 }
-MCCUDA_HD void terrain_ground(const TerrainState& t, TerrainWork& w) {
+// The aquifers' surfaces (i below 31 * 31) then centres (i below 3 * 35 * 3), for columns that are made side by side
+constexpr int AQUIFER_SURFACES = 31 * 31, AQUIFER_CENTRES = 3 * 35 * 3;
+MCCUDA_HD void terrain_forget(const TerrainState& t, TerrainWork& w) { Aquifer q{t, w}; q.forget(); }
+MCCUDA_HD void terrain_surface(const TerrainState& t, TerrainWork& w, int i) {
+    Aquifer q{t, w};
+    q.surface((w.cx - 4) * 16 + i % 31 * 4, (w.cz - 4) * 16 + i / 31 * 4);
+}
+MCCUDA_HD void terrain_ceiling(const TerrainState& t, TerrainWork& w) { Aquifer q{t, w}; q.ceiling(); }
+MCCUDA_HD void terrain_centre(const TerrainState& t, TerrainWork& w, int i) {
+    Aquifer q{t, w};
+    q.place(i, i % 3 + w.cx - 1, i / 9 - 7, i / 3 % 3 + w.cz - 1);
+    q.status(i);
+}
+
+// What the densities say in one column, the aquifers being ready
+MCCUDA_HD void terrain_ground_column(const TerrainState& t, TerrainWork& w, int x, int z) {
     Dimension d = dimension(w.dim);
     Aquifer q{t, w};
-    if (w.dim == 0) q.start();
-    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
         int top = -1, bx = w.cx * 16 + x, bz = w.cz * 16 + z;
         for (int i = d.height - 1; i >= 0; i--) {
             int y = d.low + i;
@@ -623,7 +651,11 @@ MCCUDA_HD void terrain_ground(const TerrainState& t, TerrainWork& w) {
             w.ground[(i * 16 + z) * 16 + x] = g | (g > SOLID_ && q.flows ? FLOWS : 0);
         }
         w.top[z * 16 + x] = static_cast<int16_t>(top);
-    }
+}
+
+MCCUDA_HD void terrain_ground(const TerrainState& t, TerrainWork& w) {
+    if (w.dim == 0) { Aquifer q{t, w}; q.start(); }
+    for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) terrain_ground_column(t, w, x, z);
 }
 
 MCCUDA_HD void eroded_badlands(const TerrainState& t, uint8_t* column, int step, int& top, int low, int height, int x, int z) {
@@ -668,62 +700,72 @@ MCCUDA_HD_FN void frozen_ocean(const TerrainState& t, Column& c, const Carver& c
     }
 }
 
-// Last: carve and choose the materials. out: [y][z][x] from the bottom of the dimension
-MCCUDA_HD_FN void terrain_columns(const TerrainState& t, TerrainWork& w, uint16_t* out) {
+// The caves and canyons that start in one chunk around (dx, dz from -8 to 8) cut into this one
+MCCUDA_HD_FN void terrain_carve_from(const TerrainState& t, TerrainWork& w, int dx, int dz) {
     Dimension d = dimension(w.dim);
     Carver carver{w, d.low + 1, d.low + d.height - 1 - 7};
-    for (int i = 0; i < 256; i++) for (int k = 0; k < 12; k++) w.carved[i][k] = 0;
-    if (w.dim != 2)
-        for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) carver.from(t.seed, w.cx + dx, w.cz + dz);
+    carver.from(t.seed, w.cx + dx, w.cz + dz);
+}
+
+// Then each column chooses its materials, carved[] and the aquifers being ready
+MCCUDA_HD_FN void terrain_column(const TerrainState& t, TerrainWork& w, uint16_t* out, int x, int z) {
+    Dimension d = dimension(w.dim);
+    Carver carver{w, d.low + 1, d.low + d.height - 1 - 7};
     Aquifer q{t, w};
     Column c(t, w, w.cells, w.dim, d.low, d.low + d.height - 1, d.sea);
-    for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-        int column = z * 16 + x, top = w.top[column], bx = w.cx * 16 + x, bz = w.cz * 16 + z;
-        int sx = w.top[z * 16 + (x < 15 ? x + 1 : 15)] - w.top[z * 16 + (x ? x - 1 : 0)], sz = w.top[(z < 15 ? z + 1 : 15) * 16 + x] - w.top[(z ? z - 1 : 0) * 16 + x];
-        uint8_t* g = w.ground + column;
-        int height = d.low + top + 1;
-        int biome = block_biome(t, w, bx, w.dim == 0 && height > 319 ? 319 : height, bz);
-        if (biome == Biome::ERODED_BADLANDS) eroded_badlands(t, g, 256, top, d.low, d.height, bx, bz);
-        for (int i = 0; i < d.height; i++) out[i * 256 + column] = BlockId::AIR;
-        c.start(bx, bz, sx, sz);
-        int above = 0, water = NO_WATER, ceiling = INT_MAX;
-        bool open_top = false;
-        for (int i = top; i >= 0; i--) {
-            int y = d.low + i;
-            uint8_t here = g[i * 256] & 3;
-            bool carved = carver.is_carved(column, y);
-            uint16_t& to = out[i * 256 + column];
-            if (here == AIR_) { above = 0; water = NO_WATER; open_top = open_top && carved; continue; }
-            if (here != SOLID_) {
-                if (water == NO_WATER) water = y + 1;
-                to = ground_block(here);
-                open_top = open_top && carved;
+    int column = z * 16 + x, top = w.top[column], bx = w.cx * 16 + x, bz = w.cz * 16 + z;
+    int sx = w.top[z * 16 + (x < 15 ? x + 1 : 15)] - w.top[z * 16 + (x ? x - 1 : 0)], sz = w.top[(z < 15 ? z + 1 : 15) * 16 + x] - w.top[(z ? z - 1 : 0) * 16 + x];
+    uint8_t* g = w.ground + column;
+    int height = d.low + top + 1;
+    int biome = block_biome(t, w, bx, w.dim == 0 && height > 319 ? 319 : height, bz);
+    if (biome == Biome::ERODED_BADLANDS) eroded_badlands(t, g, 256, top, d.low, d.height, bx, bz);
+    for (int i = 0; i < d.height; i++) out[i * 256 + column] = BlockId::AIR;
+    c.start(bx, bz, sx, sz);
+    int above = 0, water = NO_WATER, ceiling = INT_MAX;
+    bool open_top = false;
+    for (int i = top; i >= 0; i--) {
+        int y = d.low + i;
+        uint8_t here = g[i * 256] & 3;
+        bool carved = carver.is_carved(column, y);
+        uint16_t& to = out[i * 256 + column];
+        if (here == AIR_) { above = 0; water = NO_WATER; open_top = open_top && carved; continue; }
+        if (here != SOLID_) {
+            if (water == NO_WATER) water = y + 1;
+            to = ground_block(here);
+            open_top = open_top && carved;
+            continue;
+        }
+        if (i <= ceiling) {
+            ceiling = WAY_BELOW;
+            for (int k = i - 1; k >= 0; k--) if ((g[k * 256] & 3) != SOLID_) { ceiling = k + 1; break; }
+        }
+        above++;
+        int below = i - ceiling + 1;
+        c.at(above, below, water, y);
+        int block = material(w.dim, c);
+        if (carved && block != BlockId::BEDROCK) {
+            uint8_t fill = q.substance(bx, y, bz, 0.0f);
+            if (fill != SOLID_) {
+                open_top = open_top || above == 1;
+                to = ground_block(fill);
                 continue;
             }
-            if (i <= ceiling) {
-                ceiling = WAY_BELOW;
-                for (int k = i - 1; k >= 0; k--) if ((g[k * 256] & 3) != SOLID_) { ceiling = k + 1; break; }
-            }
-            above++;
-            int below = i - ceiling + 1;
-            c.at(above, below, water, y);
-            int block = material(w.dim, c);
-            if (carved && block != BlockId::BEDROCK) {
-                uint8_t fill = q.substance(bx, y, bz, 0.0f);
-                if (fill != SOLID_) {
-                    open_top = open_top || above == 1;
-                    to = ground_block(fill);
-                    continue;
-                }
-            }
-            if (open_top) {
-                if (block == BlockId::DIRT) { c.at(1, below, water, y); block = material(w.dim, c); }
-                open_top = false;
-            }
-            if (block >= 0) to = static_cast<uint16_t>(block);
         }
-        if (biome == Biome::FROZEN_OCEAN || biome == Biome::DEEP_FROZEN_OCEAN) frozen_ocean(t, c, carver, out, column, biome, height);
+        if (open_top) {
+            if (block == BlockId::DIRT) { c.at(1, below, water, y); block = material(w.dim, c); }
+            open_top = false;
+        }
+        if (block >= 0) to = static_cast<uint16_t>(block);
     }
+    if (biome == Biome::FROZEN_OCEAN || biome == Biome::DEEP_FROZEN_OCEAN) frozen_ocean(t, c, carver, out, column, biome, height);
+}
+
+// Last: carve and choose the materials. out: [y][z][x] from the bottom of the dimension
+MCCUDA_HD_FN void terrain_columns(const TerrainState& t, TerrainWork& w, uint16_t* out) {
+    for (int i = 0; i < 256; i++) for (int k = 0; k < 12; k++) w.carved[i][k] = 0;
+    if (w.dim != 2)
+        for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) terrain_carve_from(t, w, dx, dz);
+    for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) terrain_column(t, w, out, x, z);
 }
 
 // One column alone, as the game asks before it makes the chunk: neither caves nor buildings. Gives the highest index that is not air, -1: none;

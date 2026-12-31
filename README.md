@@ -46,8 +46,17 @@ The new code is 3 to 17 % slower here; nothing has been optimised yet.
 
 ### New world generator (not yet used by the simulator's worlds)
 
-Same output on the card and on the processor (450 of 450 chunks), but the card is not fast yet: 5 to 6 chunks/s against 4 to 19
-chunks/s for one processor thread.
+Ground, caves and biomes of a seed on the card (no trees or buildings), in batches of 64 and 576 chunks:
+
+| | Before this pass | Now | Processor, one thread |
+|---|---:|---:|---:|
+| Overworld | 14 to 22 chunks/s | 700 to 1160 (batch of 64), 1380 to 1630 (batch of 576) | 52 to 70 |
+| Nether | 98 chunks/s | 1790 and 4610 | 516 |
+| End | 920 chunks/s | 31,000 and 65,000 | 764 |
+
+Still the same world: identical to the game on 432 of 432 chunks. Each column now has a thread of its own. The chunk
+program compiles alone in 3 minutes (`verify\build_world.bat gpu`); decorations and buildings are a second one
+(`verify\build_world.bat decorate`), not yet rebuilt or timed since this change.
 
 **Not done:** the simulator still builds its worlds with the old generator; Nether buildings are not compared; monuments, mansions,
 the End island, chest loot, piglin trades against the game, mobs and combat are not verified. `tests/test_world.cu` does not compile
