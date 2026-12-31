@@ -15,7 +15,8 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 | Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
 | Minage, pose, butin, recettes | | | pas comparé |
 | Sable, gravier, ticks aléatoires, redstone | | | pas comparé |
-| Monstres et animaux | | | pas comparé |
+| Monstres : trouver un chemin au sol | `paths.py --n 1200`, 12 sortes de monstres et animaux | 1197 chemins sur 1200 identiques ; les 3 autres pas tous expliqués (au moins un vient du décor de test) | pas fini |
+| Monstres : bouger, attaquer, apparaître, vie et vitesse en jeu | | le code actuel de MCSim est une approximation | pas fait |
 | Combat, projectiles, explosions, dragon | | | pas comparé |
 | Faim, soin, montures, limites du monde | | | pas comparé |
 
@@ -25,3 +26,9 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
   se confirment sur CPU. Les tables régénérées depuis le jeu ne changent aucun fichier suivi par git.
 - 2026-12-30 : l'écart eau/lave intermittent venait du jeu : un objet tombé qui prend feu dans la lave faisait fondre la neige
   poudreuse, au hasard. Butin des blocs coupé dans `Flow.java` ; le simulateur n'avait pas de bogue. Prochain : les structures.
+<<<<<<< HEAD
+=======
+- 2026-12-30 (soir) : placement des 21 ensembles de structures porté et vérifié (structure_placement.hpp, strongholds.hpp). Prochain : quelle structure démarre vraiment (biome au point de génération, hauteur), puis les pièces.
+- 2026-12-30 (soir) : quelle structure démarre, vérifié pour les 34 structures (structure_starts.hpp, mineshaft.hpp pour les boîtes des mines). Prochain : les blocs des structures.
+- 2026-12-30 ~19 h 55 : arrêt demandé par foxepvp. Chemins des monstres portés (mob_path.hpp, vérif paths.py) ; une dernière retouche du banc (sol sous la cible) n'a pas été mesurée. Rien d'autre commencé.
+>>>>>>> 6f2a1e5 (WIP: walking mob pathfinding ported from the game, with its verifier)
