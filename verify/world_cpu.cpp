@@ -1,6 +1,7 @@
 // World generation on the processor, for the verifier: densities at given points, whole chunks
 #include "mccuda/structure_placement.hpp"
 #include "mccuda/strongholds.hpp"
+#include "mccuda/structure_starts.hpp"
 #include "mccuda/features.hpp"
 #include <algorithm>
 #include <atomic>
@@ -90,6 +91,19 @@ __declspec(dllexport) void world_strongholds(long long seed, int* out) {
     std::vector<LegacyRandomSource> dice(STRONGHOLDS);
     stronghold_rings(seed, block, dice.data());
     share(STRONGHOLDS, [&](auto next) { for (int i; (i = next()) >= 0;) stronghold_near(st, block[i][0], block[i][1], dice[i], out[2 * i], out[2 * i + 1]); });
+}
+
+__declspec(dllexport) const char* world_structure_name(int i) { return i < STRUCTURES ? STRUCTURE_INFO[i].name : nullptr; }
+__declspec(dllexport) const char* world_structure_set_name(int i) { return i < STRUCTURE_SET_COUNT ? STRUCTURE_SET_INFO[i].name : nullptr; }
+__declspec(dllexport) int world_set_members(int set, int i) { return i < STRUCTURE_SET_INFO[set].count ? STRUCTURE_SET_INFO[set].member[i] : -1; }
+// chunks: x, z pairs of one set in one dimension. out: the structure each starts, -1 none, -2 not decided yet
+__declspec(dllexport) void world_starts(long long seed, int dim, int set, const int* chunks, int n, int* out) {
+    const TerrainState& st = state(seed);
+    const StructureData& s = buildings();
+    share(n, [&](auto next) {
+        StartGround ground(st, dim);
+        for (int i; (i = next()) >= 0;) out[i] = set_start(s, set, seed, ground, chunks[2 * i], chunks[2 * i + 1]);
+    });
 }
 
 __declspec(dllexport) const char* world_feature_name(int i) { return feature_name(i); }

@@ -18,6 +18,8 @@ game test server and drives a real `Player` through its real tick. Nothing of th
 
     verify\build_world.bat                 build the world generation on the processor (about 10 s); with gpu, on the card
     python verify\terrain.py --seed k      ground, water, caves and biomes of whole chunks, every block, in the three dimensions
+    python verify\structures.py --seed k   where each structure set may start, strongholds included
+    python verify\starts.py --seed k       which structure really starts there (processor only)
       --biomes         go to every biome
       --at x,z         this place only (chunks)
       --gpu            compare the card's build

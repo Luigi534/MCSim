@@ -12,7 +12,8 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 | Fonctions de densité | `density.py 3000 1` | identiques | bon |
 | Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
 | Structures : où le jeu peut en commencer | `structures.py` (3 zones de 400×400 chunks), 4 graines | aucun chunk d’écart sur les 20 grilles ni sur les 128 forteresses (strongholds) | bon |
-| Structures : laquelle est construite (biome, hauteur), puis ses blocs | | | pas fait |
+| Structures : laquelle démarre (biome, hauteur) | `starts.py`, 4 graines, 150 chunks par ensemble (60 sur la première) | 0 erreur ; mines et portails en ruine pas encore décidés | bon sauf ces deux |
+| Structures : leurs blocs | | | pas fait |
 | Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
 | Minage, pose, butin, recettes | | | pas comparé |
 | Sable, gravier, ticks aléatoires, redstone | | | pas comparé |

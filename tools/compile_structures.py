@@ -79,6 +79,60 @@ class StructureCompiler:
         self.marks: dict[str, int] = {}
         self.features: dict[str, int] = {}
 
+    # ------------------------------------------------------------------------------------------------ which structure starts
+
+    def biomes(self, v: str, ids: dict[str, int]) -> set[int]:
+        if not v.startswith("#"):
+            return {ids[bare(v)]}
+        out: set[int] = set()
+        for x in self.c.data("tags/worldgen/biome", v[1:])["values"]:
+            out |= self.biomes(x if isinstance(x, str) else x["id"], ids)
+        return out
+
+    def starts(self, ids: dict[str, int]) -> str:
+        """For each structure, what decides whether it starts: its kind, its biomes, and for jigsaws where the first piece goes"""
+        kinds = ["jigsaw", "desert_pyramid", "jungle_temple", "swamp_hut", "igloo", "ocean_ruin", "shipwreck", "buried_treasure", "ocean_monument",
+                 "woodland_mansion", "mineshaft", "fortress", "nether_fossil", "end_city", "stronghold", "ruined_portal"]
+        names = sorted(n[len(DATA) + 19:-5] for n in self.zf.namelist() if n.startswith(DATA + "worldgen/structure/") and n.endswith(".json"))
+        mask = lambda s: "{0x%xull, 0x%xull}" % (sum(1 << i for i in s) & 2**64 - 1, sum(1 << i for i in s) >> 64)
+        rows = []
+        for n in names:
+            d = self.c.data("worldgen/structure", n)
+            kind, pool, anchor, y, span, project = bare(d["type"]), -1, -1, 0, 1, 0
+            if kind == "jigsaw":
+                pool = self.pool_id[bare(d["start_pool"])]
+                if "start_jigsaw_name" in d:
+                    anchor = self.name(d["start_jigsaw_name"])
+                h = d["start_height"]
+                if "absolute" in h:
+                    y = h["absolute"]
+                else:
+                    assert bare(h["type"]) == "uniform", h
+                    y, span = h["min_inclusive"]["absolute"], h["max_inclusive"]["absolute"] - h["min_inclusive"]["absolute"] + 1
+                assert d.get("project_start_to_heightmap", "WORLD_SURFACE_WG") == "WORLD_SURFACE_WG"
+                project = int("project_start_to_heightmap" in d)
+            variant = int(d.get("is_beached", False)) or int(d.get("mineshaft_type") == "mesa")
+            rows.append(f'    {{"{n}", START_{kinds.index(kind)}, {mask(self.biomes(d["biomes"], ids))}, {pool}, {anchor}, {y}, {span}, {project}, {variant}}},')
+        sets = []
+        for n in sorted(n[len(DATA) + 23:-5] for n in self.zf.namelist() if n.startswith(DATA + "worldgen/structure_set/") and n.endswith(".json")):
+            members = self.c.data("worldgen/structure_set", n)["structures"]
+            sets.append((n, [(names.index(bare(m["structure"])), m["weight"]) for m in members]))
+        most = max(len(m) for _, m in sets)
+        out = ["// Made by tools/compile_structures.py from the game's data: do not edit", "#pragma once", '#include "mccuda/structure_starts.hpp"', "", "namespace mccuda {", "",
+               "enum StartKind : int { " + ", ".join(f"START_{k.upper()} = {i}" for i, k in enumerate(kinds)) + " };"]
+        out += [r.replace(f"START_{i},", f"START_{k.upper()},") for r in [] for i, k in enumerate(kinds)]
+        for i, k in reversed(list(enumerate(kinds))):
+            rows = [r.replace(f"START_{i},", f"START_{k.upper()},") for r in rows]
+        required = mask(self.biomes("#required_ocean_monument_surrounding", ids))
+        out += [f"constexpr int STRUCTURES = {len(names)};", f"inline const StructureInfo STRUCTURE_INFO[STRUCTURES] = {{", *rows, "};",
+                f"inline const BiomeMask MONUMENT_SURROUNDING = {required};", "",
+                "// The sets in alphabetical order, which is that of StructureSetKind except that the strongholds are among them",
+                f"struct StructureSetInfo {{ const char* name; int count; int member[{most}]; int weight[{most}]; }};",
+                f"constexpr int STRUCTURE_SET_COUNT = {len(sets)};", f"inline const StructureSetInfo STRUCTURE_SET_INFO[STRUCTURE_SET_COUNT] = {{"]
+        out += [f'    {{"{n}", {len(m)}, {{{", ".join(str(a) for a, _ in m)}}}, {{{", ".join(str(b) for _, b in m)}}}}},' for n, m in sets]
+        out += ["};", "", "} // namespace mccuda", ""]
+        return "\n".join(out)
+
     # ------------------------------------------------------------------------------------------------ what changes blocks
 
     def processors(self, p: Any) -> int:

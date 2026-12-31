@@ -734,6 +734,8 @@ def main(jar: str, biomes: list[str], states: States, order: list[str]) -> None:
     c.structures.write()
     text, left, missing = c.compile(order)
     RULES_HPP.write_text(c.structures.rules(), encoding="utf-8", newline="\n")
+    ids = {bare(n): i for i, n in enumerate(biomes)}
+    RULES_HPP.with_name("structure_table.hpp").write_text(c.structures.starts(ids), encoding="utf-8", newline="\n")
     OUT_HPP.write_text(text, encoding="utf-8", newline="\n")
     SETS_HPP.write_text(c.sets_header(), encoding="utf-8", newline="\n")
     print(f"Compiled {text.count('    case ', text.index('void run_feature'))} decorations, {len(left)} left: " + ", ".join(f"{k} {v}" for k, v in missing.most_common()))

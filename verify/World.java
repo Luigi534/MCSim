@@ -141,6 +141,16 @@ public class World {
                     if (set.value().placement() instanceof net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement rings)
                         for (var c : state.getRingPositionsFor(rings)) out.add("ring " + c.x() + " " + c.z());
                 Files.write(Path.of(j[1]), out);
+            } else if (j[0].equals("starts")) {      // starts OUT DIM CHUNKS: the structures that start in the chunks of the file CHUNKS
+                ServerLevel level = level(server, j[2]);
+                var kinds = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+                List<String> out = new ArrayList<>();
+                for (String c : Files.readAllLines(Path.of(j[3]))) {
+                    String[] q = c.split(" ");
+                    var chunk = level.getChunkSource().getChunk(Integer.parseInt(q[0]), Integer.parseInt(q[1]), ChunkStatus.STRUCTURE_STARTS, true);
+                    chunk.getAllStarts().forEach((structure, start) -> out.add(q[0] + " " + q[1] + " " + kinds.getKey(structure).getPath()));
+                }
+                Files.write(Path.of(j[1]), out);
             } else if (j[0].equals("tables")) {
                 List<String> all = new ArrayList<>();
                 for (String dim : new String[]{"overworld", "the_nether"}) {
