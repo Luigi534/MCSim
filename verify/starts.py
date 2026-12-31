@@ -44,7 +44,7 @@ def main():
         jobs.append("starts %s-%d minecraft:%s %s-%d.chunks" % (base, k, DIMS[dim][1], base, k))
     open(base + ".jobs", "w").write("\n".join(jobs))
     game.oracle(base + ".jobs", "-", "World")
-    print("%-20s %7s %7s %7s %7s %10s" % ("set", "chunks", "game", "same", "wrong", "undecided"))
+    print("%-20s %7s %7s %7s %7s" % ("set", "chunks", "game", "same", "wrong"))
     total = collections.Counter()
     for k, name, dim, chunks in plan:
         real = {}
@@ -60,16 +60,15 @@ def main():
         for c, got in zip(chunks, out):
             theirs = [s for s in real.get(c, []) if s in member]
             theirs = theirs[0] if theirs else None
-            ours = None if got == -1 else "?" if got == -2 else structures[got]
+            ours = None if got == -1 else structures[got]
             n["game"] += theirs is not None
-            if ours == "?": n["undecided"] += 1
-            elif ours == theirs: n["same"] += 1
+            if ours == theirs: n["same"] += 1
             else:
                 n["wrong"] += 1
                 if n["wrong"] <= a.show: print("    %s chunk %d %d: game %s, sim %s" % (name, c[0], c[1], theirs, ours))
         total += n
-        print("%-20s %7d %7d %7d %7d %10d" % (name, len(chunks), n["game"], n["same"], n["wrong"], n["undecided"]))
-    print("decided %d, wrong %d, not decided yet %d" % (total["same"] + total["wrong"], total["wrong"], total["undecided"]))
+        print("%-20s %7d %7d %7d %7d" % (name, len(chunks), n["game"], n["same"], n["wrong"]))
+    print("chunks tried %d, wrong %d" % (total["same"] + total["wrong"], total["wrong"]))
 
 
 if __name__ == "__main__":

@@ -96,7 +96,7 @@ __declspec(dllexport) void world_strongholds(long long seed, int* out) {
 __declspec(dllexport) const char* world_structure_name(int i) { return i < STRUCTURES ? STRUCTURE_INFO[i].name : nullptr; }
 __declspec(dllexport) const char* world_structure_set_name(int i) { return i < STRUCTURE_SET_COUNT ? STRUCTURE_SET_INFO[i].name : nullptr; }
 __declspec(dllexport) int world_set_members(int set, int i) { return i < STRUCTURE_SET_INFO[set].count ? STRUCTURE_SET_INFO[set].member[i] : -1; }
-// chunks: x, z pairs of one set in one dimension. out: the structure each starts, -1 none, -2 not decided yet
+// chunks: x, z pairs of one set in one dimension. out: the structure each starts, -1 none
 __declspec(dllexport) void world_starts(long long seed, int dim, int set, const int* chunks, int n, int* out) {
     const TerrainState& st = state(seed);
     const StructureData& s = buildings();

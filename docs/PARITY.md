@@ -12,7 +12,7 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 | Fonctions de densité | `density.py 3000 1` | identiques | bon |
 | Registres | `update_registries.py`, `registries.py` | 0 bloc, objet ou entité manquant ; 0 nombre différent | bon |
 | Structures : où le jeu peut en commencer | `structures.py` (3 zones de 400×400 chunks), 4 graines | aucun chunk d’écart sur les 20 grilles ni sur les 128 forteresses (strongholds) | bon |
-| Structures : laquelle démarre (biome, hauteur) | `starts.py`, 4 graines, 150 chunks par ensemble (60 sur la première) | 0 erreur ; mines et portails en ruine pas encore décidés | bon sauf ces deux |
+| Structures : laquelle démarre (biome, hauteur) | `starts.py --per 300`, 5 graines | 30 640 chunks essayés, 0 erreur, les 21 ensembles | bon |
 | Structures : leurs blocs | | | pas fait |
 | Mondes du simulateur avec ce générateur | | il utilise encore l'ancien | pas fait |
 | Minage, pose, butin, recettes | | | pas comparé |
@@ -28,3 +28,4 @@ Tableau et journal pour reprendre le travail. Chiffres mesurés contre le vrai s
 - 2026-12-30 : l'écart eau/lave intermittent venait du jeu : un objet tombé qui prend feu dans la lave faisait fondre la neige
   poudreuse, au hasard. Butin des blocs coupé dans `Flow.java` ; le simulateur n'avait pas de bogue. Prochain : les structures.
 - 2026-12-30 (soir) : placement des 21 ensembles de structures porté et vérifié (structure_placement.hpp, strongholds.hpp). Prochain : quelle structure démarre vraiment (biome au point de génération, hauteur), puis les pièces.
+- 2026-12-30 (soir) : quelle structure démarre, vérifié pour les 34 structures (structure_starts.hpp, mineshaft.hpp pour les boîtes des mines). Prochain : les blocs des structures.

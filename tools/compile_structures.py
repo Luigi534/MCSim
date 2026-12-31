@@ -124,6 +124,16 @@ class StructureCompiler:
         for i, k in reversed(list(enumerate(kinds))):
             rows = [r.replace(f"START_{i},", f"START_{k.upper()},") for r in rows]
         required = mask(self.biomes("#required_ocean_monument_surrounding", ids))
+        places = ["on_land_surface", "partly_buried", "on_ocean_floor", "in_mountain", "underground", "in_nether"]
+        portals = [self.template_id[f"ruined_portal/portal_{i}"] for i in range(1, 11)] + [self.template_id[f"ruined_portal/giant_portal_{i}"] for i in range(1, 4)]
+        setups = []
+        for i, n in enumerate(names):
+            d = self.c.data("worldgen/structure", n)
+            if bare(d["type"]) == "ruined_portal":
+                setups += [f"    {{{i}, {places.index(u['placement'])}, {flt(u['air_pocket_probability'])}, {flt(u['weight'])}}}," for u in d["setups"]]
+        out += ["", "enum PortalPlace : int { " + ", ".join(f"PORTAL_{v.upper()} = {i}" for i, v in enumerate(places)) + " };",
+                f"inline const int PORTAL_PIECES[13] = {{{', '.join(map(str, portals))}}};       // ten, then the three giants",
+                f"constexpr int PORTAL_SETUPS = {len(setups)};", "inline const PortalSetup PORTAL_SETUP[PORTAL_SETUPS] = {", *setups, "};", ""]
         out += [f"constexpr int STRUCTURES = {len(names)};", f"inline const StructureInfo STRUCTURE_INFO[STRUCTURES] = {{", *rows, "};",
                 f"inline const BiomeMask MONUMENT_SURROUNDING = {required};", "",
                 "// The sets in alphabetical order, which is that of StructureSetKind except that the strongholds are among them",

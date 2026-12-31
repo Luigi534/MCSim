@@ -5,6 +5,22 @@
 namespace mccuda {
 
 enum StartKind : int { START_JIGSAW = 0, START_DESERT_PYRAMID = 1, START_JUNGLE_TEMPLE = 2, START_SWAMP_HUT = 3, START_IGLOO = 4, START_OCEAN_RUIN = 5, START_SHIPWRECK = 6, START_BURIED_TREASURE = 7, START_OCEAN_MONUMENT = 8, START_WOODLAND_MANSION = 9, START_MINESHAFT = 10, START_FORTRESS = 11, START_NETHER_FOSSIL = 12, START_END_CITY = 13, START_STRONGHOLD = 14, START_RUINED_PORTAL = 15 };
+
+enum PortalPlace : int { PORTAL_ON_LAND_SURFACE = 0, PORTAL_PARTLY_BURIED = 1, PORTAL_ON_OCEAN_FLOOR = 2, PORTAL_IN_MOUNTAIN = 3, PORTAL_UNDERGROUND = 4, PORTAL_IN_NETHER = 5 };
+inline const int PORTAL_PIECES[13] = {592, 594, 595, 596, 597, 598, 599, 600, 601, 593, 589, 590, 591};       // ten, then the three giants
+constexpr int PORTAL_SETUPS = 9;
+inline const PortalSetup PORTAL_SETUP[PORTAL_SETUPS] = {
+    {34, 4, 1.0f, 0.5f},
+    {34, 0, 0.0f, 0.5f},
+    {35, 1, 0.0f, 1.0f},
+    {36, 0, 0.0f, 1.0f},
+    {37, 3, 1.0f, 0.5f},
+    {37, 0, 0.0f, 0.5f},
+    {38, 5, 0.0f, 1.0f},
+    {39, 2, 0.0f, 1.0f},
+    {40, 2, 0.0f, 1.0f},
+};
+
 constexpr int STRUCTURES = 52;
 inline const StructureInfo STRUCTURE_INFO[STRUCTURES] = {
     {"abandoned_camp_bamboo_jungle", START_JIGSAW, {0x2ull, 0x0ull}, 18, -1, 0, 1, 1, 0},

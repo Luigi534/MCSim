@@ -1,10 +1,9 @@
 #pragma once
 // Which structure of a set really starts in one of its chunks: Structure.findGenerationPoint of 26.4.1, then the biome at that point.
-// Processor side only for now. Not decided yet (START_UNKNOWN): mineshafts, which need all their pieces to know their height, and ruined
-// portals, whose height comes from a search of the ground.
+// Processor side only for now.
 #include "mccuda/strongholds.hpp"
 #include "mccuda/structure_data.hpp"
-#include "mccuda/features.hpp"
+#include "mccuda/mineshaft.hpp"
 #include <map>
 #include <memory>
 #include <utility>
@@ -14,7 +13,9 @@ namespace mccuda {
 struct BiomeMask { uint64_t low, high; bool has(int b) const { return (b < 64 ? low >> b : high >> (b - 64)) & 1; } };
 struct StructureInfo { const char* name; int kind; BiomeMask biomes; int pool, anchor, y, span, project, variant; };
 
-constexpr int START_NONE = -1, START_UNKNOWN = -2;
+struct PortalSetup { int structure, place; float air, weight; };
+
+constexpr int START_NONE = -1;
 
 } // namespace mccuda
 
@@ -110,7 +111,47 @@ inline bool jigsaw_point(const StructureData& s, const StructureInfo& info, int6
     return true;
 }
 
-// Does this one structure start in the chunk? 1 yes, 0 no, START_UNKNOWN
+// RuinedPortalStructure: the setup, the piece and how it lies, then the first height down from the drawn one where three corners stand
+inline Pos ruined_portal_point(const StructureData& s, int which, StartGround& ground, LegacyRandomSource& r, int cx, int cz) {
+    const PortalSetup* setup = nullptr;
+    int count = 0;
+    float total = 0.0f;
+    for (const PortalSetup& u : PORTAL_SETUP) if (u.structure == which) { count++; total += u.weight; setup = setup ? setup : &u; }
+    if (count > 1) {
+        float pick = next_float(r);
+        for (const PortalSetup& u : PORTAL_SETUP)
+            if (u.structure == which && (pick -= u.weight / total) < 0.0f) { setup = &u; break; }
+    }
+    bool air = setup->air >= 1.0f || (setup->air > 0.0f && next_float(r) < setup->air);
+    int piece = next_float(r) < 0.05f ? PORTAL_PIECES[10 + r.next_int(3)] : PORTAL_PIECES[r.next_int(10)];
+    int turn = r.next_int(4), mirror = next_float(r) < 0.5f ? MIRROR_NONE : MIRROR_FRONT_BACK;
+    const PieceInfo& t = s.pieces[piece];
+    Pos base{cx * 16, 0, cz * 16};
+    Box box = piece_box(t, base, mirror, turn, Pos{t.size[0] / 2, 0, t.size[2] / 2});
+    Pos middle = box.center();
+    bool floor = setup->place == PORTAL_ON_OCEAN_FLOOR;
+    int surface = ground.height(middle.x, middle.z, floor), span = box.high.y - box.low.y + 1, lowest = ground.size().low + 15, y;
+    auto between = [&](int a, int b) { return a + r.next_int(b - a + 1); };
+    auto within = [&](int a, int b) { return a < b ? between(a, b) : b; };
+    switch (setup->place) {
+    case PORTAL_IN_NETHER: y = air ? between(32, 100) : next_float(r) < 0.5f ? between(27, 29) : between(29, 100); break;
+    case PORTAL_IN_MOUNTAIN: y = within(70, surface - span); break;
+    case PORTAL_UNDERGROUND: y = within(lowest, surface - span); break;
+    case PORTAL_PARTLY_BURIED: y = surface - span + between(2, 8); break;
+    default: y = surface;
+    }
+    const int corner[4][2] = {{box.low.x, box.low.z}, {box.high.x, box.low.z}, {box.low.x, box.high.z}, {box.high.x, box.high.z}};
+    for (; y > lowest; y--) {
+        int stand = 0;
+        for (const auto& c : corner) {
+            uint8_t g = ground.at(c[0], y, c[1]);
+            if ((floor ? g == SOLID_ : g != AIR_) && ++stand == 3) return Pos{base.x, y, base.z};
+        }
+    }
+    return Pos{base.x, y, base.z};
+}
+
+// Does this one structure start in the chunk? 1 yes, 0 no
 inline int structure_starts(const StructureData& s, int which, int64_t seed, StartGround& ground, int cx, int cz) {
     const StructureInfo& info = STRUCTURE_INFO[which];
     LegacyRandomSource r = large_feature_random(seed, cx, cz);
@@ -159,26 +200,42 @@ inline int structure_starts(const StructureData& s, int which, int64_t seed, Sta
         p = Pos{x, y, z};
         break;
     }
-    default: return START_UNKNOWN;
+    case START_RUINED_PORTAL: p = ruined_portal_point(s, which, ground, r, cx, cz); break;
+    case START_MINESHAFT: {
+        r.next_double();
+        Mineshaft shaft{{}, r};
+        shaft.start(x0 + 2, z0 + 2);
+        Box all = shaft.bounds();
+        int dy;
+        if (info.variant) {                     // the badlands kind: somewhere between the sea and the ground above its middle
+            Pos m = all.center();
+            int surface = ground.height(m.x, m.z, false) + 1;
+            int target = surface <= d.sea ? d.sea : d.sea + r.next_int(surface - d.sea + 1);
+            dy = target - m.y;
+        } else {
+            int top = d.sea - 10, y = all.high.y - all.low.y + 1 + d.low + 1;
+            if (y < top) y += r.next_int(top - y);
+            dy = y - all.high.y;
+        }
+        p = Pos{x0 + 8, 50 + dy, z0};
+        break;
+    }
+    default: return 0;
     }
     return info.biomes.has(ground.biome(p.x >> 2, p.y >> 2, p.z >> 2)) ? 1 : 0;
 }
 
-// The structure the set starts in one of its chunks: its number, START_NONE, or START_UNKNOWN
+// The structure the set starts in one of its chunks: its number, or START_NONE
 inline int set_start(const StructureData& s, int set, int64_t seed, StartGround& ground, int cx, int cz) {
     const StructureSetInfo& info = STRUCTURE_SET_INFO[set];
-    if (info.count == 1) {
-        int yes = structure_starts(s, info.member[0], seed, ground, cx, cz);
-        return yes == 1 ? info.member[0] : yes == 0 ? START_NONE : START_UNKNOWN;
-    }
+    if (info.count == 1) return structure_starts(s, info.member[0], seed, ground, cx, cz) ? info.member[0] : START_NONE;
     int member[32], weight[32], count = info.count, total = 0;
     for (int i = 0; i < count; i++) { member[i] = info.member[i]; weight[i] = info.weight[i]; total += weight[i]; }
     LegacyRandomSource r = large_feature_random(seed, cx, cz);
     while (count) {
         int choice = r.next_int(total), k = 0;
         while (k < count - 1 && (choice -= weight[k]) >= 0) k++;
-        int yes = structure_starts(s, member[k], seed, ground, cx, cz);
-        if (yes) return yes == 1 ? member[k] : START_UNKNOWN;
+        if (structure_starts(s, member[k], seed, ground, cx, cz)) return member[k];
         total -= weight[k];
         for (int i = k; i + 1 < count; i++) { member[i] = member[i + 1]; weight[i] = weight[i + 1]; }
         count--;
