@@ -32,6 +32,8 @@ import net.minecraft.world.level.storage.*;
  *  tables OUT                              the biome search trees, flat
  *  density OUT DIM POINTS NAMES...         the density functions NAMES at the int triples of the file POINTS
  *  features OUT                            the decorations of each dimension, step by step, in the game's order
+ *  structures OUT                          the structures, then the sets they come in, in the game's order
+ *  starts OUT DIM CHUNKS                   the buildings that start in the chunks listed in the file CHUNKS, piece by piece
  *  decorate OUT DIM X0 Z0 NX NZ NAMES      blocks of the chunks once they and their neighbours are decorated one after the other (along x,
  *                                          then z), with the decorations listed in the file NAMES (- for the game's own loop)
  *  chunks OUT DIM STATUS X0 Z0 NX NZ       blocks (and biomes, block by block) of the chunks at a step of their making */
@@ -119,6 +121,8 @@ public class World {
         }
     }
 
+    static <T> void addNames(StringBuilder b, Registry<T> r) { for (T v : r) b.append(' ').append(r.getKey(v)); }
+
     static void write(String file, ByteBuffer b) throws IOException { try (var f = new FileOutputStream(file)) { f.getChannel().write(b); } }
 
     public static void main(String[] a) throws Exception {
@@ -178,6 +182,38 @@ public class World {
                         for (var f : d.features()) b.append(' ').append(placed.getKey(f));
                         out.add(b.toString());
                     }
+                }
+                Files.write(Path.of(j[1]), out);
+            } else if (j[0].equals("structures")) {
+                List<String> out = new ArrayList<>();
+                for (ResourceKey<? extends Registry<?>> k : List.of(Registries.STRUCTURE, Registries.STRUCTURE_SET)) {
+                    StringBuilder b = new StringBuilder("order");
+                    addNames(b, (Registry<?>) server.registryAccess().lookupOrThrow((ResourceKey) k));
+                    out.add(b.toString());
+                }
+                Files.write(Path.of(j[1]), out);
+            } else if (j[0].equals("starts")) {
+                ServerLevel level = level(server, j[2]);
+                var names = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+                var context = net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext.fromLevel(level);
+                List<String> out = new ArrayList<>();
+                for (String at : Files.readAllLines(Path.of(j[3]))) {
+                    String[] c = at.split(" ");
+                    var starts = level.getChunkSource().getChunk(Integer.parseInt(c[0]), Integer.parseInt(c[1]), ChunkStatus.STRUCTURE_STARTS, true).getAllStarts();
+                    starts.entrySet().stream().sorted(Comparator.comparingInt(e -> names.getId(e.getKey()))).forEach(e -> {
+                        out.add("start " + names.getKey(e.getKey()).getPath() + " " + at);
+                        for (var p : e.getValue().getPieces()) {
+                            var tag = p.createTag(context);
+                            var b = p.getBoundingBox();
+                            StringBuilder s = new StringBuilder("piece " + b.minX() + " " + b.minY() + " " + b.minZ() + " " + b.maxX() + " " + b.maxY() + " " + b.maxZ() + " " + tag.getIntOr("O", -1) + " " + p.getGenDepth());
+                            if (p instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece q) {
+                                s.append(" at " + q.getPosition().getX() + " " + q.getPosition().getY() + " " + q.getPosition().getZ() + " " + q.getRotation().ordinal() + " " + q.getGroundLevelDelta());
+                                for (var i : q.getJunctions()) s.append(" / " + i.getSourceX() + " " + i.getSourceGroundY() + " " + i.getSourceZ());
+                            } else if (p instanceof net.minecraft.world.level.levelgen.structure.TemplateStructurePiece q)
+                                s.append(" at " + q.templatePosition().getX() + " " + q.templatePosition().getY() + " " + q.templatePosition().getZ() + " " + q.getRotation().ordinal() + " " + q.placeSettings().getMirror().ordinal());
+                            out.add(s.toString());
+                        }
+                    });
                 }
                 Files.write(Path.of(j[1]), out);
             } else if (j[0].equals("decorate")) {

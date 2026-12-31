@@ -727,13 +727,13 @@ class FeatureCompiler:
         return "\n".join(out), [n for n, w in names if not w], missing
 
 
-def main(jar: str, biomes: list[str], states: States, order: list[str]) -> None:
+def main(jar: str, biomes: list[str], states: States, order: list[str], built: list[str]) -> None:
     from compile_structures import OUT_HPP as RULES_HPP, StructureCompiler
     c = FeatureCompiler(jar, biomes, states)
     c.structures = StructureCompiler(c)
     c.structures.write()
     text, left, missing = c.compile(order)
-    RULES_HPP.write_text(c.structures.rules(), encoding="utf-8", newline="\n")
+    RULES_HPP.write_text(c.structures.rules(built), encoding="utf-8", newline="\n")
     OUT_HPP.write_text(text, encoding="utf-8", newline="\n")
     SETS_HPP.write_text(c.sets_header(), encoding="utf-8", newline="\n")
     print(f"Compiled {text.count('    case ', text.index('void run_feature'))} decorations, {len(left)} left: " + ", ".join(f"{k} {v}" for k, v in missing.most_common()))

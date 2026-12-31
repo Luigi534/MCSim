@@ -278,6 +278,7 @@ MCCUDA_HD_FN bool place_scattered_ore(FeatureLevel& l, FeatureRandom& r, Pos o, 
 #include "mccuda/templates.hpp"
 #include "mccuda/generated/feature_table.hpp"
 #include "mccuda/generated/structure_rules.hpp"
+#include "mccuda/structures.hpp"
 
 namespace mccuda {
 

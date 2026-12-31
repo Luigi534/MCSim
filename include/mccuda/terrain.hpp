@@ -18,8 +18,64 @@ struct ChunkBiomes {
     uint64_t present[2];                        // a bit for each biome the chunk says it has (find_present): what may decorate around it
 };
 
+// What buildings add to the density around them, so that the ground comes up to them or leaves them room
+struct Beard {
+    struct Rigid { int x0, y0, z0, x1, y1, z1, ground; uint8_t kind; };     // kind: Adaptation, structure_kinds.hpp
+    struct Junction { int x, y, z; };
+    static constexpr int RIGIDS = 512, JUNCTIONS = 1024;
+    const float* kernel;                        // beard_kernel
+    int rigids, junctions, low[3], high[3];     // nothing changes out of low..high
+    bool any, full;
+    Rigid rigid[RIGIDS];
+    Junction junction[JUNCTIONS];
+
+    MCCUDA_HD static float bury(float x, float y, float z) {
+        float d = x * x + y * y + z * z;
+        return d >= 36.0f ? 0.0f : 1.0f - sqrtf(d) / 6.0f;
+    }
+    MCCUDA_HD float beard(int dx, int dy, int dz, int to_ground) const {
+        int x = dx + 12, y = dy + 12, z = dz + 12;
+        if (x < 0 || x >= 24 || y < 0 || y >= 24 || z < 0 || z >= 24) return 0.0f;
+        float up = static_cast<float>(to_ground) + 0.5f, fx = static_cast<float>(dx), fz = static_cast<float>(dz), d = fx * fx + up * up + fz * fz;
+        double q = d / 2.0f, half = 0.5 * q;
+        union { double d; int64_t i; } u;
+        u.d = q;
+        u.i = 6910469410427058090LL - (u.i >> 1);
+        double inverse = u.d * (1.5 - half * u.d * u.d);
+        return -up * static_cast<float>(inverse) / 2.0f * kernel[(z * 24 + x) * 24 + y];
+    }
+    MCCUDA_HD_FN float at(int x, int y, int z) const {
+        if (!any || x < low[0] || x > high[0] || y < low[1] || y > high[1] || z < low[2] || z > high[2]) return 0.0f;
+        auto gap = [](int a, int v, int b) -> int { int g = a - v > v - b ? a - v : v - b; return g > 0 ? g : 0; };
+        float sum = 0.0f;
+        for (int i = 0; i < rigids; i++) {
+            const Rigid& r = rigid[i];
+            int dx = gap(r.x0, x, r.x1), dz = gap(r.z0, z, r.z1), ground = r.y0 + r.ground, up = y - ground;
+            switch (r.kind) {
+            case 1: sum += bury(static_cast<float>(dx), static_cast<float>(up) / 2.0f, static_cast<float>(dz)); break;
+            case 2: sum += beard(dx, up, dz, up) * 0.8f; break;
+            case 3: sum += beard(dx, gap(ground, y, r.y1), dz, up) * 0.8f; break;
+            case 4: sum += bury(static_cast<float>(dx) / 2.0f, static_cast<float>(gap(r.y0, y, r.y1)) / 2.0f, static_cast<float>(dz) / 2.0f) * 0.8f; break;
+            default: break;
+            }
+        }
+        for (int i = 0; i < junctions; i++) {
+            int up = y - junction[i].y;
+            sum += beard(x - junction[i].x, up, z - junction[i].z, up) * 0.4f;
+        }
+        return sum;
+    }
+};
+inline void beard_kernel(float* k) {        // 24 * 24 * 24
+    for (int z = 0; z < 24; z++) for (int x = 0; x < 24; x++) for (int y = 0; y < 24; y++) {
+        double dx = x - 12, dy = y - 12 + 0.5, dz = z - 12;
+        k[(z * 24 + x) * 24 + y] = static_cast<float>(pow(2.718281828459045, -(dx * dx + dy * dy + dz * dz) / 16.0));
+    }
+}
+
 // Scratch space for one chunk
 struct TerrainWork : ChunkBiomes {
+    const Beard* beard = nullptr;
     CellCache cells;
     float corners[NR_NUM_CELL_GRIDS][GRID_VALUES];
     uint8_t ground[384 * 256];                  // what the densities say: [y][z][x]
@@ -561,6 +617,7 @@ MCCUDA_HD void terrain_ground(const TerrainState& t, TerrainWork& w) {
         for (int i = d.height - 1; i >= 0; i--) {
             int y = d.low + i;
             float v = w.dim == 0 ? nr_ow_final_density(t.nr, w.cells, bx, y, bz) : w.dim == 1 ? nr_ne_final_density(t.nr, w.cells, bx, y, bz) : nr_en_final_density(t.nr, w.cells, bx, y, bz);
+            if (w.beard) v += w.beard->at(bx, y, bz);
             uint8_t g = q.substance(bx, y, bz, v);
             if (g != AIR_ && top < 0) top = i;
             w.ground[(i * 16 + z) * 16 + x] = g | (g > SOLID_ && q.flows ? FLOWS : 0);
@@ -667,6 +724,35 @@ MCCUDA_HD_FN void terrain_columns(const TerrainState& t, TerrainWork& w, uint16_
         }
         if (biome == Biome::FROZEN_OCEAN || biome == Biome::DEEP_FROZEN_OCEAN) frozen_ocean(t, c, carver, out, column, biome, height);
     }
+}
+
+// One column alone, as the game asks before it makes the chunk: neither caves nor buildings. Gives the highest index that is not air, -1: none;
+// ground: all of it when not null
+MCCUDA_HD_FN int lone_column(const TerrainState& t, TerrainWork& w, int dim, int x, int z, bool solid, uint8_t* ground) {
+    Dimension d = dimension(dim);
+    w.dim = dim; w.cx = x >> 4; w.cz = z >> 4;
+    for (int i = 0; i < NR_NUM_CELL_GRIDS; i++) {
+        NrCell c = nr_cell(i);
+        CellGrid& g = w.cells.grid[i];
+        g = CellGrid{};
+        if (c.dim != dim) continue;
+        g.x0 = floor_div(x, c.x); g.z0 = floor_div(z, c.z);
+        g.nx = g.nz = 2;
+        if (c.y > 1) { g.y0 = d.low / c.y; g.ny = d.height / c.y + 1; } else g.ny = 1;
+        for (int k = 0; k < g.nx * g.ny * g.nz; k++) terrain_corner(t, w, i, k);
+    }
+    for (int i = 0; i < NR_NUM_CELL_GRIDS; i++) if (w.cells.grid[i].ny) w.cells.grid[i].values = w.corners[i];
+    Aquifer q{t, w};
+    if (dim == 0) q.start();
+    int top = -1;
+    for (int i = d.height - 1; i >= 0; i--) {
+        int y = d.low + i;
+        float v = dim == 0 ? nr_ow_final_density(t.nr, w.cells, x, y, z) : dim == 1 ? nr_ne_final_density(t.nr, w.cells, x, y, z) : nr_en_final_density(t.nr, w.cells, x, y, z);
+        uint8_t g = q.substance(x, y, z, v);
+        if (ground) ground[i] = g;
+        if (top < 0 && (solid ? g == SOLID_ : g != AIR_)) { top = i; if (!ground) break; }
+    }
+    return top;
 }
 
 // The whole of it, on one thread

@@ -12,7 +12,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from compile_features import DATA, FACING, FeatureCompiler, bare, flt
+from compile_features import DATA, FACING, FeatureCompiler, bare, flt, yes
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_HPP = ROOT / "include" / "mccuda" / "generated" / "structure_rules.hpp"
@@ -232,6 +232,113 @@ class StructureCompiler:
         pools += [struct.pack("<4i", 0, -1, 0, 0)] * (len(self.pool_id) - len(pools))        # names no pool has
         return [b"".join(pools), struct.pack(f"<{len(weighted)}H", *weighted), b"".join(elements), b"".join(parts)]
 
+    # ------------------------------------------------------------------------------------------------ what is built where
+
+    def biome_bits(self, b: Any) -> list[int]:
+        def names(v: Any) -> set[str]:
+            if isinstance(v, list):
+                return set().union(*map(names, v))
+            v = v if isinstance(v, str) else v["id"]
+            return names(self.c.data("tags/worldgen/biome", v[1:])["values"]) if v[0] == "#" else {bare(v)}
+        bits = sum(1 << self.c.biomes.index(n) for n in names(b))
+        return [bits & (1 << 64) - 1, bits >> 64]
+
+    def height(self, h: dict[str, Any]) -> tuple[int, int]:
+        """The lowest and the highest it may start; the Nether is 128 blocks high to its generator"""
+        if "type" not in h:
+            return (h["absolute"], h["absolute"])
+        assert bare(h["type"]) == "uniform"
+        return tuple(h[k]["absolute"] if "absolute" in h[k] else 127 - h[k]["below_top"] for k in ("min_inclusive", "max_inclusive"))
+
+    def structures(self, order: list[str]) -> str:
+        """order: the game's structures, then its sets of structures, as its registries have them"""
+        names, sets = [[bare(n) for n in line.split()[1:]] for line in order]
+        steps = ("raw_generation", "lakes", "local_modifications", "underground_structures", "surface_structures", "strongholds", "underground_ores", "underground_decoration",
+                 "fluid_springs", "vegetal_decoration", "top_layer_modification")
+        count: dict[str, int] = {}
+        rows, setups = [], []
+        placements = ("on_land_surface", "partly_buried", "on_ocean_floor", "in_mountain", "underground", "in_nether")
+        for n in names:
+            j = self.c.data("worldgen/structure", n)
+            kind, step = bare(j["type"]), j["step"]
+            index = count[step] = count.get(step, -1) + 1
+            low, high = self.height(j.get("start_height", j.get("height", {"absolute": 0})))
+            first, variant = 0, 0
+            if kind == "ruined_portal":
+                first, variant = len(setups), len(j["setups"])
+                setups += [f"{{PortalPlace({placements.index(s['placement'])}), {flt(s['air_pocket_probability'])}, {flt(s['mossiness'])}, {', '.join(yes(s[k]) for k in ('overgrown', 'vines', 'can_be_cold', 'replace_with_blackstone'))}, {flt(s['weight'])}}}" for s in j["setups"]]
+            variant += j.get("mineshaft_type") == "mesa" or j.get("biome_temp") == "warm" or j.get("is_beached", False)
+            assert j.get("project_start_to_heightmap", "WORLD_SURFACE_WG") == "WORLD_SURFACE_WG"
+            assert "pool_aliases" not in j or n == "trial_chambers"
+            b = self.biome_bits(j["biomes"])
+            rows.append(f"        {{BUILD_{kind.upper()}, {steps.index(step)}, {index}, ADAPT_{j.get('terrain_adaptation', 'none').upper()}, {{0x{b[0]:x}ull, 0x{b[1]:x}ull}}, "
+                        f"{self.pool(j['start_pool']) if 'start_pool' in j else 0}, {self.name(j['start_jigsaw_name']) if 'start_jigsaw_name' in j else -1}, {j.get('size', 0)}, {low}, {high}, "
+                        f"{j.get('max_distance_from_center', 0)}, {j.get('dimension_padding', 0)}, {yes('project_start_to_heightmap' in j)}, {yes(j.get('use_expansion_hack', False))}, "
+                        f"{yes(j.get('liquid_settings') == 'ignore_waterlogging')}, {yes('pool_aliases' in j)}, {first}, {variant}, {flt(j.get('large_probability', 0))}, {flt(j.get('cluster_probability', 0))}}},   // {n}")
+        set_rows, entries = [], []
+        methods = ("default", "legacy_type_1", "legacy_type_2", "legacy_type_3")
+        nether, end = ({self.c.biomes.index(x) for x in v} for v in (("nether_wastes", "soul_sand_valley", "crimson_forest", "warped_forest", "basalt_deltas"),
+                                                                    ("the_end", "end_highlands", "end_midlands", "small_end_islands", "end_barrens")))
+        preferred = [0, 0]
+        for n in sets:
+            j = self.c.data("worldgen/structure_set", n)
+            q, first, where = j["placement"], len(entries), set()
+            for e in j["structures"]:
+                entries.append(f"{{{names.index(bare(e['structure']))}, {e['weight']}}}")
+                b = self.biome_bits(self.c.data("worldgen/structure", bare(e["structure"]))["biomes"])
+                for i in range(len(self.c.biomes)):
+                    if b[i >> 6] >> (i & 63) & 1:
+                        where.add(1 if i in nether else 2 if i in end else 0)
+            ring = bare(q["type"]) == "concentric_rings"
+            if ring:
+                assert (q["distance"], q["spread"], q["count"]) == (32, 3, 128)
+                preferred = self.biome_bits(q["preferred_biomes"])
+            zone = q.get("exclusion_zone")
+            set_rows.append(f"        {{{yes(ring)}, {yes(q.get('spread_type') == 'triangular')}, {methods.index(q.get('frequency_reduction_method', 'default'))}, "
+                            f"{sets.index(bare(zone['other_set'])) if zone else -1}, {zone['chunk_count'] if zone else 0}, {q.get('spacing', 0)}, {q.get('separation', 0)}, {q['salt']}, "
+                            f"{flt(q.get('frequency', 1))}, {first}, {len(entries) - first}, {sum(1 << d for d in where)}}},   // {n}")
+        table = lambda t, f, r: [f"MCCUDA_HD {t} {f}(int i) {{", f"    static constexpr {t} s[] = {{"] + r + ["    };", "    return s[i];", "}"]
+        out = [f"constexpr int STRUCTURES = {len(names)}, STRUCTURE_SETS = {len(sets)}, POOL_EMPTY = {self.pool('empty')};"]
+        out += table("StructureRule", "structure_rule", rows) + table("SetRule", "set_rule", set_rows) + table("SetEntry", "set_entry", ["        " + ", ".join(entries)]) + table("PortalSetup", "portal_setup", ["        " + ", ".join(setups)])
+        out += [f"constexpr uint64_t STRONGHOLD_BIOMES[2] = {{0x{preferred[0]:x}ull, 0x{preferred[1]:x}ull}};"]
+        out += ["inline const char* structure_name(int i) {", "    static const char* const s[] = {" + ", ".join(f'"{n}"' for n in names) + "};", "    return s[i];", "}"]
+        # The names of trial chambers' spawners that stand for other pools, drawn once for each
+        draws, cases = [], []
+        for k, a in enumerate(self.c.data("worldgen/structure", "trial_chambers")["pool_aliases"]):
+            if bare(a["type"]) == "random_group":
+                draws.append(len(a["groups"]))
+                alias: dict[str, list[int]] = {}
+                for g in a["groups"]:
+                    for d in g["data"]:
+                        alias.setdefault(d["alias"], []).append(self.pool(d["target"]))
+            else:
+                draws.append(len(a["targets"]))
+                alias = {a["alias"]: [self.pool(d["data"]) for d in a["targets"]]}
+            assert all(d.get("weight", 1) == 1 for d in a.get("groups", a.get("targets")))
+            cases += [f"    case {self.pool(n)}: {{ constexpr int16_t to[] = {{{', '.join(map(str, v))}}}; return to[pick[{k}]]; }}" for n, v in alias.items()]
+        out += [f"constexpr int POOL_ALIASES[{len(draws)}] = {{{', '.join(map(str, draws))}}};", "MCCUDA_HD int pool_alias(int pool, const int* pick) {", "    switch (pool) {"] + cases + ["    }", "    return pool;", "}"]
+        known = [n for n in self.templates if n.split("/")[0] in ("igloo", "shipwreck", "underwater_ruin", "nether_fossils", "ruined_portal", "end_city", "woodland_mansion")]
+        out += ["namespace Piece {  // those placed by code", "constexpr uint16_t " + ", ".join(f"{re.sub(r'[^a-z0-9]+', '_', n).upper()} = {self.template_id[n]}" for n in known) + ";", "}"]
+        for name, frm, to in (("RUIN_COLD", "gravel", "suspicious_gravel"), ("RUIN_WARM", "sand", "suspicious_sand")):
+            rule = {"input_predicate": {"predicate_type": "block_match", "block": frm}, "location_predicate": {"predicate_type": "always_true"}, "output_state": {"id": to}, "block_entity_modifier": {"type": "append_loot"}}
+            out.append(f"constexpr int {name}_RULES = {self.processors([{'processor_type': 'capped', 'limit': 5, 'delegate': {'processor_type': 'rule', 'rules': [rule]}}])};")
+        self.portals(out)
+        return "\n".join(out)
+
+    def portals(self, out: list[str]) -> None:
+        """What changes a ruined portal, by how it stands: on the ocean floor, cold, or neither"""
+        def swap(frm: str, to: str, chance: float | None = None) -> dict[str, Any]:
+            test = {"predicate_type": "block_match", "block": frm} if chance is None else {"predicate_type": "random_block_match", "block": frm, "probability": chance}
+            return {"input_predicate": test, "location_predicate": {"predicate_type": "always_true"}, "output_state": {"id": to}}
+        ids = []
+        for ocean in (False, True):
+            for cold in (False, True):
+                lava = swap("lava", "magma_block") if ocean else swap("lava", "netherrack") if cold else swap("lava", "magma_block", 0.2)
+                rules = [swap("gold_block", "air", 0.3), lava] + ([] if cold else [swap("netherrack", "magma_block", 0.07)])
+                ids.append(self.processors([{"processor_type": "rule", "rules": rules}]))
+        guard = self.processors([{"processor_type": "protected_blocks", "value": "#minecraft:features_cannot_replace"}])
+        out.append(f"constexpr int PORTAL_RULES[2][2] = {{{{{ids[0]}, {ids[1]}}}, {{{ids[2]}, {ids[3]}}}}}, PORTAL_GUARD = {guard};")
+
     # ------------------------------------------------------------------------------------------------ all together
 
     def write(self) -> None:
@@ -252,12 +359,13 @@ class StructureCompiler:
         OUT_BIN.write_bytes(out)
         print(f"Compiled {len(self.templates)} pieces ({missing} more are missing in the game), {len(self.pools)} pools ({at / 1e6:.1f} MB)")
 
-    def rules(self) -> str:
-        """The lists of processors as code, once everything that has one was compiled"""
+    def rules(self, order: list[str]) -> str:
+        """Where buildings go, and the lists of processors as code, once everything that has one was compiled"""
+        built = self.structures(order)
         word = lambda n: re.sub(r"\W+", "_", n).upper()
-        rows = ["// Made by tools/compile_structures.py from the game's data: do not edit", "#pragma once", '#include "mccuda/templates.hpp"', "", "namespace mccuda {", "",
+        rows = ["// Made by tools/compile_structures.py from the game's data: do not edit", "#pragma once", '#include "mccuda/templates.hpp"', '#include "mccuda/structure_kinds.hpp"', "", "namespace mccuda {", "",
                 f"constexpr int TEMPLATES = {len(self.template_id)}, POOLS = {len(self.pool_id)};",
-                "enum MarkKind : int { " + ", ".join(f"MARK_{word(m) or 'NONE'} = {i}" for m, i in self.marks.items()) + " };", "",
+                "enum MarkKind : int { " + ", ".join(f"MARK_{word(m) or 'NONE'} = {i}" for m, i in self.marks.items()) + " };", "", built, "",
                 "// A block of a piece about to be placed, as a list of processors changes it; false: not placed",
                 "MCCUDA_HD_FN bool process_block(int list, const FeatureLevel& l, PieceBlock& b) {", "    switch (list) {"]
         rows += [f"    case {i}: {c}" for i, c in enumerate(self.list_code)] + ["    }", "    return true;", "}", ""]

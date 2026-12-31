@@ -1,11 +1,130 @@
 // Made by tools/compile_structures.py from the game's data: do not edit
 #pragma once
 #include "mccuda/templates.hpp"
+#include "mccuda/structure_kinds.hpp"
 
 namespace mccuda {
 
 constexpr int TEMPLATES = 1512, POOLS = 249;
 enum MarkKind : int { MARK_SENTRY = 0, MARK_CHEST = 1, MARK_ELYTRA = 2, MARK_MAP_CHEST = 3, MARK_TREASURE_CHEST = 4, MARK_SUPPLY_CHEST = 5, MARK_DROWNED = 6, MARK_CHESTWEST = 7, MARK_WARRIOR = 8, MARK_CHESTSOUTH = 9, MARK_CHESTNORTH = 10, MARK_MAGE = 11, MARK_GROUP_OF_ALLAYS = 12 };
+
+constexpr int STRUCTURES = 52, STRUCTURE_SETS = 21, POOL_EMPTY = 124;
+MCCUDA_HD StructureRule structure_rule(int i) {
+    static constexpr StructureRule s[] = {
+        {BUILD_JIGSAW, 4, 0, ADAPT_BEARD_THIN, {0x2ull, 0x0ull}, 18, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_bamboo_jungle
+        {BUILD_JIGSAW, 4, 1, ADAPT_BEARD_THIN, {0x10ull, 0x0ull}, 19, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_birch_forest
+        {BUILD_JIGSAW, 4, 2, ADAPT_BEARD_THIN, {0x20ull, 0x0ull}, 20, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_cherry_grove
+        {BUILD_JIGSAW, 4, 3, ADAPT_BEARD_THIN, {0x100ull, 0x0ull}, 21, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_dappled_forest
+        {BUILD_JIGSAW, 4, 4, ADAPT_BEARD_THIN, {0x200000ull, 0x0ull}, 22, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_flower_forest
+        {BUILD_JIGSAW, 4, 5, ADAPT_BEARD_THIN, {0x400000ull, 0x0ull}, 23, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_forest
+        {BUILD_JIGSAW, 4, 6, ADAPT_BEARD_THIN, {0x400000000ull, 0x0ull}, 24, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_meadow
+        {BUILD_JIGSAW, 4, 7, ADAPT_BEARD_THIN, {0x4000000000ull, 0x0ull}, 25, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_old_growth_birch_forest
+        {BUILD_JIGSAW, 4, 8, ADAPT_BEARD_THIN, {0x8000000000ull, 0x0ull}, 26, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_old_growth_pine_taiga
+        {BUILD_JIGSAW, 4, 9, ADAPT_BEARD_THIN, {0x10000000000ull, 0x0ull}, 27, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_old_growth_spruce_taiga
+        {BUILD_JIGSAW, 4, 10, ADAPT_BEARD_THIN, {0x20000000000ull, 0x0ull}, 28, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_pale_garden
+        {BUILD_JIGSAW, 4, 11, ADAPT_BEARD_THIN, {0x100000000000ull, 0x0ull}, 29, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_savanna
+        {BUILD_JIGSAW, 4, 12, ADAPT_BEARD_THIN, {0x4000000000000ull, 0x0ull}, 30, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_snowy_taiga
+        {BUILD_JIGSAW, 4, 13, ADAPT_BEARD_THIN, {0x10000000000000ull, 0x0ull}, 31, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_sparse_jungle
+        {BUILD_JIGSAW, 4, 14, ADAPT_BEARD_THIN, {0x200000000000000ull, 0x0ull}, 32, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_swamp
+        {BUILD_JIGSAW, 4, 15, ADAPT_BEARD_THIN, {0x400000000000000ull, 0x0ull}, 33, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_taiga
+        {BUILD_JIGSAW, 4, 16, ADAPT_BEARD_THIN, {0x8000000000000000ull, 0x0ull}, 34, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_windswept_forest
+        {BUILD_JIGSAW, 4, 17, ADAPT_BEARD_THIN, {0x0ull, 0x8ull}, 35, -1, 2, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // abandoned_camp_wooded_badlands
+        {BUILD_JIGSAW, 7, 0, ADAPT_BEARD_BOX, {0x800ull, 0x0ull}, 58, 12, 7, -27, -27, 116, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // ancient_city
+        {BUILD_JIGSAW, 4, 18, ADAPT_NONE, {0x4008001000000080ull, 0x0ull}, 88, -1, 6, 33, 33, 80, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // bastion_remnant
+        {BUILD_BURIED_TREASURE, 3, 0, ADAPT_NONE, {0x800000000008ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // buried_treasure
+        {BUILD_DESERT_PYRAMID, 4, 19, ADAPT_NONE, {0x8000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // desert_pyramid
+        {BUILD_END_CITY, 4, 20, ADAPT_NONE, {0xc0000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // end_city
+        {BUILD_FORTRESS, 7, 1, ADAPT_NONE, {0x4008001000000084ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // fortress
+        {BUILD_IGLOO, 4, 21, ADAPT_NONE, {0x7000000000000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // igloo
+        {BUILD_JUNGLE_TEMPLE, 4, 22, ADAPT_NONE, {0x40000002ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // jungle_pyramid
+        {BUILD_WOODLAND_MANSION, 4, 23, ADAPT_NONE, {0x20000000200ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // mansion
+        {BUILD_MINESHAFT, 3, 1, ADAPT_NONE, {0xa7f7bfefffe1f77aull, 0x7ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // mineshaft
+        {BUILD_MINESHAFT, 3, 2, ADAPT_NONE, {0x100001ull, 0x8ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 1, 0.0f, 0.0f},   // mineshaft_mesa
+        {BUILD_OCEAN_MONUMENT, 4, 24, ADAPT_NONE, {0x7400ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // monument
+        {BUILD_NETHER_FOSSIL, 7, 2, ADAPT_BEARD_THIN, {0x8000000000000ull, 0x0ull}, 0, -1, 0, 32, 125, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // nether_fossil
+        {BUILD_OCEAN_RUIN, 4, 25, ADAPT_NONE, {0x2000805440ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.3f, 0.9f},   // ocean_ruin_cold
+        {BUILD_OCEAN_RUIN, 4, 26, ADAPT_NONE, {0x2000000080002000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 1, 0.3f, 0.9f},   // ocean_ruin_warm
+        {BUILD_JIGSAW, 4, 27, ADAPT_BEARD_THIN, {0x423140425008020ull, 0x0ull}, 125, -1, 7, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // pillager_outpost
+        {BUILD_RUINED_PORTAL, 4, 28, ADAPT_NONE, {0x5859fc91e610318ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 2, 0.0f, 0.0f},   // ruined_portal
+        {BUILD_RUINED_PORTAL, 4, 29, ADAPT_NONE, {0x8000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 2, 1, 0.0f, 0.0f},   // ruined_portal_desert
+        {BUILD_RUINED_PORTAL, 4, 30, ADAPT_NONE, {0x10000040000002ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 3, 1, 0.0f, 0.0f},   // ruined_portal_jungle
+        {BUILD_RUINED_PORTAL, 4, 31, ADAPT_NONE, {0x8062200421100021ull, 0xfull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 4, 2, 0.0f, 0.0f},   // ruined_portal_mountain
+        {BUILD_RUINED_PORTAL, 4, 32, ADAPT_NONE, {0x4008001000000084ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 6, 1, 0.0f, 0.0f},   // ruined_portal_nether
+        {BUILD_RUINED_PORTAL, 4, 33, ADAPT_NONE, {0x2000002080807440ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 7, 1, 0.0f, 0.0f},   // ruined_portal_ocean
+        {BUILD_RUINED_PORTAL, 4, 34, ADAPT_NONE, {0x200000200000000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 8, 1, 0.0f, 0.0f},   // ruined_portal_swamp
+        {BUILD_SHIPWRECK, 4, 35, ADAPT_NONE, {0x2000002080807440ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // shipwreck
+        {BUILD_SHIPWRECK, 4, 36, ADAPT_NONE, {0x800000000008ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 1, 0.0f, 0.0f},   // shipwreck_beached
+        {BUILD_STRONGHOLD, 4, 37, ADAPT_BURY, {0xa7f7bfeffff1ff7bull, 0xfull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // stronghold
+        {BUILD_SWAMP_HUT, 4, 38, ADAPT_NONE, {0x200000000000000ull, 0x0ull}, 0, -1, 0, 0, 0, 0, 0, false, false, false, false, 0, 0, 0.0f, 0.0f},   // swamp_hut
+        {BUILD_JIGSAW, 3, 3, ADAPT_BURY, {0x40401c040000000ull, 0x0ull}, 133, -1, 7, -15, -15, 80, 0, true, false, false, false, 0, 0, 0.0f, 0.0f},   // trail_ruins
+        {BUILD_JIGSAW, 3, 4, ADAPT_ENCAPSULATE, {0xa7f7bfeffff1f77bull, 0xfull}, 139, -1, 20, -40, -20, 116, 10, false, false, true, true, 0, 0, 0.0f, 0.0f},   // trial_chambers
+        {BUILD_JIGSAW, 4, 39, ADAPT_BEARD_THIN, {0x8000ull, 0x0ull}, 194, -1, 6, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // village_desert
+        {BUILD_JIGSAW, 4, 40, ADAPT_BEARD_THIN, {0x40400000000ull, 0x0ull}, 205, -1, 6, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // village_plains
+        {BUILD_JIGSAW, 4, 41, ADAPT_BEARD_THIN, {0x100000000000ull, 0x0ull}, 216, -1, 6, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // village_savanna
+        {BUILD_JIGSAW, 4, 42, ADAPT_BEARD_THIN, {0x1000000000000ull, 0x0ull}, 228, -1, 6, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // village_snowy
+        {BUILD_JIGSAW, 4, 43, ADAPT_BEARD_THIN, {0x400000000000000ull, 0x0ull}, 239, -1, 6, 0, 0, 80, 0, true, true, false, false, 0, 0, 0.0f, 0.0f},   // village_taiga
+    };
+    return s[i];
+}
+MCCUDA_HD SetRule set_rule(int i) {
+    static constexpr SetRule s[] = {
+        {false, false, 0, -1, 0, 37, 8, 91231127, 1.0f, 0, 18, 1},   // abandoned_camp
+        {false, false, 0, -1, 0, 24, 8, 20083232, 1.0f, 18, 1, 1},   // ancient_cities
+        {false, false, 2, -1, 0, 1, 0, 0, 0.01f, 19, 1, 1},   // buried_treasures
+        {false, false, 0, -1, 0, 32, 8, 14357617, 1.0f, 20, 1, 1},   // desert_pyramids
+        {false, true, 0, -1, 0, 20, 11, 10387313, 1.0f, 21, 1, 4},   // end_cities
+        {false, false, 0, -1, 0, 32, 8, 14357618, 1.0f, 22, 1, 1},   // igloos
+        {false, false, 0, -1, 0, 32, 8, 14357619, 1.0f, 23, 1, 1},   // jungle_temples
+        {false, false, 3, -1, 0, 1, 0, 0, 0.004f, 24, 2, 1},   // mineshafts
+        {false, false, 0, -1, 0, 27, 4, 30084232, 1.0f, 26, 2, 2},   // nether_complexes
+        {false, false, 0, -1, 0, 2, 1, 14357921, 1.0f, 28, 1, 2},   // nether_fossils
+        {false, true, 0, -1, 0, 32, 5, 10387313, 1.0f, 29, 1, 1},   // ocean_monuments
+        {false, false, 0, -1, 0, 20, 8, 14357621, 1.0f, 30, 2, 1},   // ocean_ruins
+        {false, false, 1, 19, 10, 32, 8, 165745296, 0.2f, 32, 1, 1},   // pillager_outposts
+        {false, false, 0, -1, 0, 40, 15, 34222645, 1.0f, 33, 7, 3},   // ruined_portals
+        {false, false, 0, -1, 0, 24, 4, 165745295, 1.0f, 40, 2, 1},   // shipwrecks
+        {true, false, 0, -1, 0, 0, 0, 0, 1.0f, 42, 1, 1},   // strongholds
+        {false, false, 0, -1, 0, 32, 8, 14357620, 1.0f, 43, 1, 1},   // swamp_huts
+        {false, false, 0, -1, 0, 34, 8, 83469867, 1.0f, 44, 1, 1},   // trail_ruins
+        {false, false, 0, -1, 0, 34, 12, 94251327, 1.0f, 45, 1, 1},   // trial_chambers
+        {false, false, 0, -1, 0, 34, 8, 10387312, 1.0f, 46, 5, 1},   // villages
+        {false, true, 0, -1, 0, 80, 20, 10387319, 1.0f, 51, 1, 1},   // woodland_mansions
+    };
+    return s[i];
+}
+MCCUDA_HD SetEntry set_entry(int i) {
+    static constexpr SetEntry s[] = {
+        {0, 1}, {1, 1}, {2, 1}, {3, 1}, {4, 1}, {5, 1}, {6, 1}, {8, 1}, {7, 1}, {9, 1}, {10, 1}, {11, 1}, {12, 1}, {13, 1}, {14, 1}, {15, 1}, {16, 1}, {17, 1}, {18, 1}, {20, 1}, {21, 1}, {22, 1}, {24, 1}, {25, 1}, {27, 1}, {28, 1}, {23, 2}, {19, 3}, {30, 1}, {29, 1}, {31, 1}, {32, 1}, {33, 1}, {34, 1}, {35, 1}, {36, 1}, {40, 1}, {37, 1}, {39, 1}, {38, 1}, {41, 1}, {42, 1}, {43, 1}, {44, 1}, {45, 1}, {46, 1}, {48, 1}, {47, 1}, {49, 1}, {50, 1}, {51, 1}, {26, 1}
+    };
+    return s[i];
+}
+MCCUDA_HD PortalSetup portal_setup(int i) {
+    static constexpr PortalSetup s[] = {
+        {PortalPlace(4), 1.0f, 0.2f, false, false, true, false, 0.5f}, {PortalPlace(0), 0.0f, 0.2f, false, false, true, false, 0.5f}, {PortalPlace(1), 0.0f, 0.0f, false, false, false, false, 1.0f}, {PortalPlace(0), 0.0f, 0.8f, true, true, false, false, 1.0f}, {PortalPlace(3), 1.0f, 0.2f, false, false, true, false, 0.5f}, {PortalPlace(0), 0.0f, 0.2f, false, false, true, false, 0.5f}, {PortalPlace(5), 0.0f, 0.0f, false, false, false, true, 1.0f}, {PortalPlace(2), 0.0f, 0.8f, false, false, true, false, 1.0f}, {PortalPlace(2), 0.0f, 0.5f, false, true, false, false, 1.0f}
+    };
+    return s[i];
+}
+constexpr uint64_t STRONGHOLD_BIOMES[2] = {0x85b737cd7d718233ull, 0xfull};
+inline const char* structure_name(int i) {
+    static const char* const s[] = {"abandoned_camp_bamboo_jungle", "abandoned_camp_birch_forest", "abandoned_camp_cherry_grove", "abandoned_camp_dappled_forest", "abandoned_camp_flower_forest", "abandoned_camp_forest", "abandoned_camp_meadow", "abandoned_camp_old_growth_birch_forest", "abandoned_camp_old_growth_pine_taiga", "abandoned_camp_old_growth_spruce_taiga", "abandoned_camp_pale_garden", "abandoned_camp_savanna", "abandoned_camp_snowy_taiga", "abandoned_camp_sparse_jungle", "abandoned_camp_swamp", "abandoned_camp_taiga", "abandoned_camp_windswept_forest", "abandoned_camp_wooded_badlands", "ancient_city", "bastion_remnant", "buried_treasure", "desert_pyramid", "end_city", "fortress", "igloo", "jungle_pyramid", "mansion", "mineshaft", "mineshaft_mesa", "monument", "nether_fossil", "ocean_ruin_cold", "ocean_ruin_warm", "pillager_outpost", "ruined_portal", "ruined_portal_desert", "ruined_portal_jungle", "ruined_portal_mountain", "ruined_portal_nether", "ruined_portal_ocean", "ruined_portal_swamp", "shipwreck", "shipwreck_beached", "stronghold", "swamp_hut", "trail_ruins", "trial_chambers", "village_desert", "village_plains", "village_savanna", "village_snowy", "village_taiga"};
+    return s[i];
+}
+constexpr int POOL_ALIASES[3] = {3, 3, 4};
+MCCUDA_HD int pool_alias(int pool, const int* pick) {
+    switch (pool) {
+    case 246: { constexpr int16_t to[] = {172, 173, 171}; return to[pick[0]]; }
+    case 247: { constexpr int16_t to[] = {176, 177, 175}; return to[pick[0]]; }
+    case 245: { constexpr int16_t to[] = {169, 167, 168}; return to[pick[1]]; }
+    case 248: { constexpr int16_t to[] = {182, 180, 181, 179}; return to[pick[2]]; }
+    }
+    return pool;
+}
+namespace Piece {  // those placed by code
+constexpr uint16_t END_CITY_BASE_FLOOR = 525, END_CITY_BASE_ROOF = 526, END_CITY_BRIDGE_END = 527, END_CITY_BRIDGE_GENTLE_STAIRS = 528, END_CITY_BRIDGE_PIECE = 529, END_CITY_BRIDGE_STEEP_STAIRS = 530, END_CITY_FAT_TOWER_BASE = 531, END_CITY_FAT_TOWER_MIDDLE = 532, END_CITY_FAT_TOWER_TOP = 533, END_CITY_SECOND_FLOOR_1 = 534, END_CITY_SECOND_FLOOR_2 = 535, END_CITY_SECOND_ROOF = 536, END_CITY_SHIP = 537, END_CITY_THIRD_FLOOR_1 = 538, END_CITY_THIRD_FLOOR_2 = 539, END_CITY_THIRD_ROOF = 540, END_CITY_TOWER_BASE = 541, END_CITY_TOWER_FLOOR = 542, END_CITY_TOWER_PIECE = 543, END_CITY_TOWER_TOP = 544, IGLOO_BOTTOM = 561, IGLOO_MIDDLE = 562, IGLOO_TOP = 563, NETHER_FOSSILS_FOSSIL_1 = 564, NETHER_FOSSILS_FOSSIL_10 = 565, NETHER_FOSSILS_FOSSIL_11 = 566, NETHER_FOSSILS_FOSSIL_12 = 567, NETHER_FOSSILS_FOSSIL_13 = 568, NETHER_FOSSILS_FOSSIL_14 = 569, NETHER_FOSSILS_FOSSIL_2 = 570, NETHER_FOSSILS_FOSSIL_3 = 571, NETHER_FOSSILS_FOSSIL_4 = 572, NETHER_FOSSILS_FOSSIL_5 = 573, NETHER_FOSSILS_FOSSIL_6 = 574, NETHER_FOSSILS_FOSSIL_7 = 575, NETHER_FOSSILS_FOSSIL_8 = 576, NETHER_FOSSILS_FOSSIL_9 = 577, RUINED_PORTAL_GIANT_PORTAL_1 = 589, RUINED_PORTAL_GIANT_PORTAL_2 = 590, RUINED_PORTAL_GIANT_PORTAL_3 = 591, RUINED_PORTAL_PORTAL_1 = 592, RUINED_PORTAL_PORTAL_10 = 593, RUINED_PORTAL_PORTAL_2 = 594, RUINED_PORTAL_PORTAL_3 = 595, RUINED_PORTAL_PORTAL_4 = 596, RUINED_PORTAL_PORTAL_5 = 597, RUINED_PORTAL_PORTAL_6 = 598, RUINED_PORTAL_PORTAL_7 = 599, RUINED_PORTAL_PORTAL_8 = 600, RUINED_PORTAL_PORTAL_9 = 601, SHIPWRECK_RIGHTSIDEUP_BACKHALF = 602, SHIPWRECK_RIGHTSIDEUP_BACKHALF_DEGRADED = 603, SHIPWRECK_RIGHTSIDEUP_FRONTHALF = 604, SHIPWRECK_RIGHTSIDEUP_FRONTHALF_DEGRADED = 605, SHIPWRECK_RIGHTSIDEUP_FULL = 606, SHIPWRECK_RIGHTSIDEUP_FULL_DEGRADED = 607, SHIPWRECK_SIDEWAYS_BACKHALF = 608, SHIPWRECK_SIDEWAYS_BACKHALF_DEGRADED = 609, SHIPWRECK_SIDEWAYS_FRONTHALF = 610, SHIPWRECK_SIDEWAYS_FRONTHALF_DEGRADED = 611, SHIPWRECK_SIDEWAYS_FULL = 612, SHIPWRECK_SIDEWAYS_FULL_DEGRADED = 613, SHIPWRECK_UPSIDEDOWN_BACKHALF = 614, SHIPWRECK_UPSIDEDOWN_BACKHALF_DEGRADED = 615, SHIPWRECK_UPSIDEDOWN_FRONTHALF = 616, SHIPWRECK_UPSIDEDOWN_FRONTHALF_DEGRADED = 617, SHIPWRECK_UPSIDEDOWN_FULL = 618, SHIPWRECK_UPSIDEDOWN_FULL_DEGRADED = 619, SHIPWRECK_WITH_MAST = 620, SHIPWRECK_WITH_MAST_DEGRADED = 621, UNDERWATER_RUIN_BIG_BRICK_1 = 907, UNDERWATER_RUIN_BIG_BRICK_2 = 908, UNDERWATER_RUIN_BIG_BRICK_3 = 909, UNDERWATER_RUIN_BIG_BRICK_8 = 910, UNDERWATER_RUIN_BIG_CRACKED_1 = 911, UNDERWATER_RUIN_BIG_CRACKED_2 = 912, UNDERWATER_RUIN_BIG_CRACKED_3 = 913, UNDERWATER_RUIN_BIG_CRACKED_8 = 914, UNDERWATER_RUIN_BIG_MOSSY_1 = 915, UNDERWATER_RUIN_BIG_MOSSY_2 = 916, UNDERWATER_RUIN_BIG_MOSSY_3 = 917, UNDERWATER_RUIN_BIG_MOSSY_8 = 918, UNDERWATER_RUIN_BIG_WARM_4 = 919, UNDERWATER_RUIN_BIG_WARM_5 = 920, UNDERWATER_RUIN_BIG_WARM_6 = 921, UNDERWATER_RUIN_BIG_WARM_7 = 922, UNDERWATER_RUIN_BRICK_1 = 923, UNDERWATER_RUIN_BRICK_2 = 924, UNDERWATER_RUIN_BRICK_3 = 925, UNDERWATER_RUIN_BRICK_4 = 926, UNDERWATER_RUIN_BRICK_5 = 927, UNDERWATER_RUIN_BRICK_6 = 928, UNDERWATER_RUIN_BRICK_7 = 929, UNDERWATER_RUIN_BRICK_8 = 930, UNDERWATER_RUIN_CRACKED_1 = 931, UNDERWATER_RUIN_CRACKED_2 = 932, UNDERWATER_RUIN_CRACKED_3 = 933, UNDERWATER_RUIN_CRACKED_4 = 934, UNDERWATER_RUIN_CRACKED_5 = 935, UNDERWATER_RUIN_CRACKED_6 = 936, UNDERWATER_RUIN_CRACKED_7 = 937, UNDERWATER_RUIN_CRACKED_8 = 938, UNDERWATER_RUIN_MOSSY_1 = 939, UNDERWATER_RUIN_MOSSY_2 = 940, UNDERWATER_RUIN_MOSSY_3 = 941, UNDERWATER_RUIN_MOSSY_4 = 942, UNDERWATER_RUIN_MOSSY_5 = 943, UNDERWATER_RUIN_MOSSY_6 = 944, UNDERWATER_RUIN_MOSSY_7 = 945, UNDERWATER_RUIN_MOSSY_8 = 946, UNDERWATER_RUIN_WARM_1 = 947, UNDERWATER_RUIN_WARM_2 = 948, UNDERWATER_RUIN_WARM_3 = 949, UNDERWATER_RUIN_WARM_4 = 950, UNDERWATER_RUIN_WARM_5 = 951, UNDERWATER_RUIN_WARM_6 = 952, UNDERWATER_RUIN_WARM_7 = 953, UNDERWATER_RUIN_WARM_8 = 954, WOODLAND_MANSION_1X1_A1 = 1438, WOODLAND_MANSION_1X1_A2 = 1439, WOODLAND_MANSION_1X1_A3 = 1440, WOODLAND_MANSION_1X1_A4 = 1441, WOODLAND_MANSION_1X1_A5 = 1442, WOODLAND_MANSION_1X1_AS1 = 1443, WOODLAND_MANSION_1X1_AS2 = 1444, WOODLAND_MANSION_1X1_AS3 = 1445, WOODLAND_MANSION_1X1_AS4 = 1446, WOODLAND_MANSION_1X1_B1 = 1447, WOODLAND_MANSION_1X1_B2 = 1448, WOODLAND_MANSION_1X1_B3 = 1449, WOODLAND_MANSION_1X1_B4 = 1450, WOODLAND_MANSION_1X1_B5 = 1451, WOODLAND_MANSION_1X2_A1 = 1452, WOODLAND_MANSION_1X2_A2 = 1453, WOODLAND_MANSION_1X2_A3 = 1454, WOODLAND_MANSION_1X2_A4 = 1455, WOODLAND_MANSION_1X2_A5 = 1456, WOODLAND_MANSION_1X2_A6 = 1457, WOODLAND_MANSION_1X2_A7 = 1458, WOODLAND_MANSION_1X2_A8 = 1459, WOODLAND_MANSION_1X2_A9 = 1460, WOODLAND_MANSION_1X2_B1 = 1461, WOODLAND_MANSION_1X2_B2 = 1462, WOODLAND_MANSION_1X2_B3 = 1463, WOODLAND_MANSION_1X2_B4 = 1464, WOODLAND_MANSION_1X2_B5 = 1465, WOODLAND_MANSION_1X2_C1 = 1466, WOODLAND_MANSION_1X2_C2 = 1467, WOODLAND_MANSION_1X2_C3 = 1468, WOODLAND_MANSION_1X2_C4 = 1469, WOODLAND_MANSION_1X2_C_STAIRS = 1470, WOODLAND_MANSION_1X2_D1 = 1471, WOODLAND_MANSION_1X2_D2 = 1472, WOODLAND_MANSION_1X2_D3 = 1473, WOODLAND_MANSION_1X2_D4 = 1474, WOODLAND_MANSION_1X2_D5 = 1475, WOODLAND_MANSION_1X2_D_STAIRS = 1476, WOODLAND_MANSION_1X2_S1 = 1477, WOODLAND_MANSION_1X2_S2 = 1478, WOODLAND_MANSION_1X2_SE1 = 1479, WOODLAND_MANSION_2X2_A1 = 1480, WOODLAND_MANSION_2X2_A2 = 1481, WOODLAND_MANSION_2X2_A3 = 1482, WOODLAND_MANSION_2X2_A4 = 1483, WOODLAND_MANSION_2X2_B1 = 1484, WOODLAND_MANSION_2X2_B2 = 1485, WOODLAND_MANSION_2X2_B3 = 1486, WOODLAND_MANSION_2X2_B4 = 1487, WOODLAND_MANSION_2X2_B5 = 1488, WOODLAND_MANSION_2X2_S1 = 1489, WOODLAND_MANSION_CARPET_EAST = 1490, WOODLAND_MANSION_CARPET_NORTH = 1491, WOODLAND_MANSION_CARPET_SOUTH_1 = 1492, WOODLAND_MANSION_CARPET_SOUTH_2 = 1493, WOODLAND_MANSION_CARPET_WEST_1 = 1494, WOODLAND_MANSION_CARPET_WEST_2 = 1495, WOODLAND_MANSION_CORRIDOR_FLOOR = 1496, WOODLAND_MANSION_ENTRANCE = 1497, WOODLAND_MANSION_INDOORS_DOOR_1 = 1498, WOODLAND_MANSION_INDOORS_DOOR_2 = 1499, WOODLAND_MANSION_INDOORS_WALL_1 = 1500, WOODLAND_MANSION_INDOORS_WALL_2 = 1501, WOODLAND_MANSION_ROOF = 1502, WOODLAND_MANSION_ROOF_CORNER = 1503, WOODLAND_MANSION_ROOF_FRONT = 1504, WOODLAND_MANSION_ROOF_INNER_CORNER = 1505, WOODLAND_MANSION_SMALL_WALL = 1506, WOODLAND_MANSION_SMALL_WALL_CORNER = 1507, WOODLAND_MANSION_WALL_CORNER = 1508, WOODLAND_MANSION_WALL_FLAT = 1509, WOODLAND_MANSION_WALL_WINDOW = 1510;
+}
+constexpr int RUIN_COLD_RULES = 40;
+constexpr int RUIN_WARM_RULES = 41;
+constexpr int PORTAL_RULES[2][2] = {{42, 43}, {44, 45}}, PORTAL_GUARD = 46;
 
 // A block of a piece about to be placed, as a list of processors changes it; false: not placed
 MCCUDA_HD_FN bool process_block(int list, const FeatureLevel& l, PieceBlock& b) {
@@ -50,6 +169,13 @@ MCCUDA_HD_FN bool process_block(int list, const FeatureLevel& l, PieceBlock& b) 
     case 37: if (!(b.roll() <= 0.1f)) return false; if (block_in(1, l.block(b.p))) return false; return true;
     case 38: if (!(b.roll() <= 0.1f)) return false; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 48) { b.state = 6864; } } if (block_in(1, l.block(b.p))) return false; return true;
     case 39: { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 40) { b.state = 122; b.nbt = true; } } return true;
+    case 40: return true;
+    case 41: return true;
+    case 42: { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 217 && next_float(r) < 0.3f) { b.state = 0; } else if (state_block(b.state) == 38 && next_float(r) < 0.2f) { b.state = 17655; } else if (state_block(b.state) == 338 && next_float(r) < 0.07f) { b.state = 17655; } } return true;
+    case 43: { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 217 && next_float(r) < 0.3f) { b.state = 0; } else if (state_block(b.state) == 38) { b.state = 9080; } } return true;
+    case 44: { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 217 && next_float(r) < 0.3f) { b.state = 0; } else if (state_block(b.state) == 38) { b.state = 17655; } else if (state_block(b.state) == 338 && next_float(r) < 0.07f) { b.state = 17655; } } return true;
+    case 45: { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 217 && next_float(r) < 0.3f) { b.state = 0; } else if (state_block(b.state) == 38) { b.state = 17655; } } return true;
+    case 46: if (block_in(1, l.block(b.p))) return false; return true;
     }
     return true;
 }
@@ -60,6 +186,8 @@ MCCUDA_HD_FN bool process_some(int list, int k, const FeatureLevel& l, PieceBloc
     case 16: if (k == 0) { limit = 6; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 42) { b.state = 128; b.nbt = true; } } return true; } if (k == 1) { limit = 3; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 42) { b.state = 128; b.nbt = true; } } return true; } break;
     case 17: if (k == 0) { limit = 2; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 42) { b.state = 128; b.nbt = true; } } return true; } break;
     case 18: if (k == 0) { limit = 2; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 42) { b.state = 128; b.nbt = true; } } return true; } break;
+    case 40: if (k == 0) { limit = 5; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 42) { b.state = 128; b.nbt = true; } } return true; } break;
+    case 41: if (k == 0) { limit = 5; { LegacyRandomSource r = LegacyRandomSource::from_seed(position_seed(b.p.x, b.p.y, b.p.z)); if (state_block(b.state) == 39) { b.state = 122; b.nbt = true; } } return true; } break;
     }
     return false;
 }
